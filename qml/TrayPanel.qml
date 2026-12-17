@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
@@ -18,6 +19,7 @@ Item {
 
     property int section: 0
     property bool audioDevices: true
+    property bool configuringEntries: false
     property string networkSearch: ""
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
@@ -25,6 +27,13 @@ Item {
 
     signal closeRequested
     signal openSettingsRequested(int section)
+    signal switchSectionRequested(int section)
+
+    onSectionChanged: {
+        if (section !== 4) {
+            configuringEntries = false;
+        }
+    }
 
     readonly property int safeSection: Math.max(0, Math.min(4, section))
     readonly property var sectionTitles: [
@@ -108,11 +117,57 @@ Item {
         Text {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
-            text: root.sectionTitles[root.safeSection]
+            text: (root.section === 4 && root.configuringEntries)
+                  ? qsTr("System Tray Entries")
+                  : root.sectionTitles[root.safeSection]
             color: root.textColor
             font.pixelSize: 15
             font.bold: true
             elide: Text.ElideRight
+        }
+
+        // Plasma-style Configure Entries toggle (only on Status & Tray section)
+        Rectangle {
+            visible: root.section === 4
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: entriesBtnRow.width + 12
+            implicitHeight: 22
+            radius: 11
+            color: root.configuringEntries
+                   ? root.accent(0.24)
+                   : (entriesBtnMouse.containsMouse ? root.tint(0.10) : root.tint(0.05))
+            border.width: 1
+            border.color: root.configuringEntries ? root.accent(0.55) : root.tint(0.10)
+
+            Row {
+                id: entriesBtnRow
+                anchors.centerIn: parent
+                spacing: 4
+
+                Kirigami.Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 11
+                    height: 11
+                    source: root.configuringEntries ? "view-grid-symbolic" : "view-list-icons"
+                    color: root.configuringEntries ? root.accentColor : root.tint(0.78)
+                }
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.configuringEntries ? qsTr("Icons") : qsTr("Entries")
+                    color: root.configuringEntries ? root.accentColor : root.tint(0.82)
+                    font.pixelSize: 10
+                    font.bold: root.configuringEntries
+                }
+            }
+
+            MouseArea {
+                id: entriesBtnMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.configuringEntries = !root.configuringEntries
+            }
         }
 
         IconButton {
@@ -1431,7 +1486,7 @@ Item {
     }
 
     // =====================================================================
-    // 4 — Status and Notifications
+    // 4 — Status and Notifications (Plasma System Tray Drawer + Entries)
     // =====================================================================
     Flickable {
         id: statusSection
@@ -1445,13 +1500,35 @@ Item {
         visible: root.section === 4
         clip: true
         contentWidth: width
-        contentHeight: statusColumn.implicitHeight
+        contentHeight: root.configuringEntries
+                       ? entriesColumn.implicitHeight
+                       : statusColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
 
+        readonly property var builtinDefinitions: [
+            { key: "builtin:audio", title: qsTr("Audio Volume"), icon: "audio-volume-high-symbolic", idx: 0 },
+            { key: "builtin:bluetooth", title: qsTr("Bluetooth"), icon: "network-bluetooth-activated-symbolic", idx: 1 },
+            { key: "builtin:network", title: qsTr("Networks"), icon: "network-wireless-symbolic", idx: 2 },
+            { key: "builtin:power", title: qsTr("Power & Battery"), icon: "battery-good-symbolic", idx: 3 }
+        ]
+
+        readonly property var hiddenBuiltins: {
+            const _vis = root.statuses ? root.statuses.builtinVisibilities : null;
+            const _all = root.statuses ? root.statuses.showAllEntries : false;
+            void(_vis);
+            void(_all);
+            if (!root.statuses || root.statuses.showAllEntries) {
+                return [];
+            }
+            return builtinDefinitions.filter(b => root.statuses.isBuiltinVisibleInDrawer(b.key));
+        }
+
+        // ---- Default View: Do Not Disturb + Plasma System Tray Grid ----
         ColumnLayout {
             id: statusColumn
             width: parent.width
-            spacing: 3
+            visible: !root.configuringEntries
+            spacing: 4
 
             RowLayout {
                 Layout.fillWidth: true
@@ -1484,14 +1561,102 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.topMargin: 3
+                Layout.topMargin: 2
                 Layout.preferredHeight: 1
                 color: root.tint(0.08)
             }
 
+            // Hidden built-in system services (when set to "Hidden" in Entries)
+            Text {
+                visible: statusSection.hiddenBuiltins.length > 0
+                Layout.topMargin: 4
+                Layout.leftMargin: 2
+                text: qsTr("Hidden System Controls")
+                color: root.tint(0.55)
+                font.pixelSize: 10
+                font.bold: true
+            }
+
             GridLayout {
+                visible: statusSection.hiddenBuiltins.length > 0
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                columns: 3
+                columnSpacing: 6
+                rowSpacing: 6
+
+                Repeater {
+                    model: statusSection.hiddenBuiltins
+
+                    delegate: Rectangle {
+                        id: hiddenBuiltinTile
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 58
+                        radius: 10
+                        color: hbMouse.containsMouse ? root.tint(0.09) : root.tint(0.04)
+                        border.width: 1
+                        border.color: hbMouse.containsMouse ? root.accent(0.35) : root.tint(0.08)
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            width: parent.width - 12
+                            spacing: 4
+
+                            Kirigami.Icon {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 20
+                                Layout.preferredHeight: 20
+                                source: hiddenBuiltinTile.modelData.icon
+                                color: root.accentColor
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: hiddenBuiltinTile.modelData.title
+                                color: root.tint(0.86)
+                                font.pixelSize: 9
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        MouseArea {
+                            id: hbMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.switchSectionRequested(hiddenBuiltinTile.modelData.idx)
+                        }
+                    }
+                }
+            }
+
+            // Application StatusNotifier icons
+            RowLayout {
+                visible: root.statuses.items.length > 0
                 Layout.fillWidth: true
                 Layout.topMargin: 4
+                Layout.leftMargin: 2
+
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("System Tray Icons")
+                    color: root.tint(0.55)
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+
+                Text {
+                    text: qsTr("Right-click for menu")
+                    color: root.tint(0.38)
+                    font.pixelSize: 9
+                }
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 2
                 columns: 3
                 columnSpacing: 6
                 rowSpacing: 6
@@ -1503,17 +1668,38 @@ Item {
                         id: statusTile
                         required property var modelData
                         required property int index
+                        readonly property bool needsAttention: modelData.status === "NeedsAttention"
+                        readonly property bool isPassive: modelData.status === "Passive"
+
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 62
+                        Layout.preferredHeight: 64
                         radius: 10
-                        color: statusMouse.containsMouse ? root.tint(0.09) : root.tint(0.04)
+                        color: statusMouse.containsMouse
+                               ? root.tint(0.09)
+                               : (needsAttention ? root.accent(0.12) : root.tint(0.04))
                         border.width: 1
-                        border.color: statusMouse.containsMouse ? root.accent(0.35) : root.tint(0.08)
+                        border.color: needsAttention
+                                      ? root.accent(0.55)
+                                      : (statusMouse.containsMouse ? root.accent(0.35) : root.tint(0.08))
+
+                        // Status / visibility badge dot in top-right
+                        Rectangle {
+                            visible: statusTile.needsAttention || statusTile.modelData.visibility === "hidden"
+                            width: 6
+                            height: 6
+                            radius: 3
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.rightMargin: 6
+                            anchors.topMargin: 6
+                            color: statusTile.needsAttention ? root.accentColor : root.tint(0.32)
+                        }
 
                         ColumnLayout {
                             anchors.centerIn: parent
                             width: parent.width - 12
                             spacing: 3
+                            opacity: statusTile.isPassive ? 0.65 : 1.0
 
                             Image {
                                 Layout.alignment: Qt.AlignHCenter
@@ -1537,7 +1723,7 @@ Item {
                             Text {
                                 Layout.fillWidth: true
                                 text: statusTile.modelData.title
-                                color: root.tint(0.85)
+                                color: root.tint(0.86)
                                 font.pixelSize: 9
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
@@ -1546,12 +1732,39 @@ Item {
                             }
                         }
 
+                        QQC2.ToolTip.visible: statusMouse.containsMouse
+                        QQC2.ToolTip.delay: 350
+                        QQC2.ToolTip.text: {
+                            const t = statusTile.modelData.tooltipTitle || statusTile.modelData.title;
+                            const b = statusTile.modelData.tooltipBody || "";
+                            return b.length > 0 ? (t + "\n" + b) : t;
+                        }
+
                         MouseArea {
                             id: statusMouse
                             anchors.fill: parent
                             hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.statuses.activate(statusTile.index)
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) {
+                                    root.statuses.openContextMenu(statusTile.modelData.service,
+                                                                  statusTile.modelData.path);
+                                } else if (mouse.button === Qt.MiddleButton) {
+                                    root.statuses.secondaryActivateItem(statusTile.modelData.service,
+                                                                        statusTile.modelData.path);
+                                } else {
+                                    root.statuses.activateItem(statusTile.modelData.service,
+                                                               statusTile.modelData.path);
+                                }
+                            }
+                            onWheel: wheel => {
+                                if (wheel.angleDelta.y !== 0) {
+                                    root.statuses.scrollItem(statusTile.modelData.service,
+                                                             statusTile.modelData.path,
+                                                             wheel.angleDelta.y, "vertical");
+                                }
+                            }
                         }
                     }
                 }
@@ -1560,10 +1773,283 @@ Item {
             Text {
                 Layout.fillWidth: true
                 Layout.topMargin: 12
-                visible: root.statuses.items.length === 0
-                text: qsTr("No status items")
+                visible: root.statuses.items.length === 0 && statusSection.hiddenBuiltins.length === 0
+                text: qsTr("No active tray icons")
                 color: root.tint(0.5)
                 font.pixelSize: 11
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            Item { Layout.preferredHeight: 8 }
+        }
+
+        // ---- Plasma-style Entries Configuration View ----
+        ColumnLayout {
+            id: entriesColumn
+            width: parent.width
+            visible: root.configuringEntries
+            spacing: 5
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 28
+                spacing: 8
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Always show all entries")
+                        color: root.textColor
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Pin every enabled tray icon directly to the tray bar")
+                        color: root.tint(0.50)
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: root.statuses.showAllEntries
+                    accentColor: root.accentColor
+                    textColor: root.textColor
+                    onToggled: root.statuses.showAllEntries = !root.statuses.showAllEntries
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: root.tint(0.08)
+            }
+
+            Text {
+                Layout.topMargin: 2
+                Layout.leftMargin: 2
+                text: qsTr("System Services")
+                color: root.tint(0.55)
+                font.pixelSize: 10
+                font.bold: true
+            }
+
+            Repeater {
+                model: statusSection.builtinDefinitions
+
+                delegate: Rectangle {
+                    id: builtinEntryRow
+                    required property var modelData
+                    readonly property string currentVis: {
+                        const map = root.statuses.builtinVisibilities;
+                        return (map && map[modelData.key]) ? map[modelData.key] : "shown";
+                    }
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    radius: 8
+                    color: root.tint(0.04)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 6
+                        spacing: 6
+
+                        Kirigami.Icon {
+                            Layout.preferredWidth: 16
+                            Layout.preferredHeight: 16
+                            source: builtinEntryRow.modelData.icon
+                            color: root.tint(0.85)
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: builtinEntryRow.modelData.title
+                            color: root.textColor
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                        }
+
+                        Row {
+                            spacing: 2
+
+                            Repeater {
+                                model: [
+                                    { value: "auto", label: qsTr("Auto") },
+                                    { value: "shown", label: qsTr("Shown") },
+                                    { value: "hidden", label: qsTr("Hidden") },
+                                    { value: "disabled", label: qsTr("Off") }
+                                ]
+
+                                delegate: Rectangle {
+                                    id: visChip
+                                    required property var modelData
+                                    readonly property bool active: builtinEntryRow.currentVis === modelData.value
+
+                                    width: visLabel.implicitWidth + 10
+                                    height: 20
+                                    radius: 10
+                                    color: active
+                                           ? root.accent(0.24)
+                                           : (visMouse.containsMouse ? root.tint(0.10) : "transparent")
+                                    border.width: 1
+                                    border.color: active ? root.accent(0.55) : root.tint(0.08)
+
+                                    Text {
+                                        id: visLabel
+                                        anchors.centerIn: parent
+                                        text: visChip.modelData.label
+                                        color: visChip.active ? root.accentColor : root.tint(0.72)
+                                        font.pixelSize: 9
+                                        font.bold: visChip.active
+                                    }
+
+                                    MouseArea {
+                                        id: visMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.statuses.setEntryVisibility(
+                                                       builtinEntryRow.modelData.key,
+                                                       visChip.modelData.value)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                Layout.topMargin: 4
+                Layout.leftMargin: 2
+                text: qsTr("Application Icons")
+                color: root.tint(0.55)
+                font.pixelSize: 10
+                font.bold: true
+            }
+
+            Repeater {
+                model: root.statuses.allEntries
+
+                delegate: Rectangle {
+                    id: appEntryRow
+                    required property var modelData
+                    readonly property string currentVis: modelData.visibility || "auto"
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    radius: 8
+                    color: root.tint(0.04)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 6
+                        spacing: 6
+
+                        Image {
+                            Layout.preferredWidth: 16
+                            Layout.preferredHeight: 16
+                            visible: appEntryRow.modelData.iconData !== ""
+                            source: appEntryRow.modelData.iconData
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+
+                        Kirigami.Icon {
+                            Layout.preferredWidth: 16
+                            Layout.preferredHeight: 16
+                            visible: appEntryRow.modelData.iconData === ""
+                            source: appEntryRow.modelData.icon
+                            color: root.tint(0.85)
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: appEntryRow.modelData.title
+                                color: root.textColor
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: appEntryRow.modelData.status
+                                color: appEntryRow.modelData.status === "NeedsAttention"
+                                       ? root.accentColor
+                                       : root.tint(0.42)
+                                font.pixelSize: 8
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Row {
+                            spacing: 2
+
+                            Repeater {
+                                model: [
+                                    { value: "auto", label: qsTr("Auto") },
+                                    { value: "shown", label: qsTr("Shown") },
+                                    { value: "hidden", label: qsTr("Hidden") },
+                                    { value: "disabled", label: qsTr("Off") }
+                                ]
+
+                                delegate: Rectangle {
+                                    id: appVisChip
+                                    required property var modelData
+                                    readonly property bool active: appEntryRow.currentVis === modelData.value
+
+                                    width: appVisLabel.implicitWidth + 10
+                                    height: 20
+                                    radius: 10
+                                    color: active
+                                           ? root.accent(0.24)
+                                           : (appVisMouse.containsMouse ? root.tint(0.10) : "transparent")
+                                    border.width: 1
+                                    border.color: active ? root.accent(0.55) : root.tint(0.08)
+
+                                    Text {
+                                        id: appVisLabel
+                                        anchors.centerIn: parent
+                                        text: appVisChip.modelData.label
+                                        color: appVisChip.active ? root.accentColor : root.tint(0.72)
+                                        font.pixelSize: 9
+                                        font.bold: appVisChip.active
+                                    }
+
+                                    MouseArea {
+                                        id: appVisMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.statuses.setEntryVisibility(
+                                                       appEntryRow.modelData.id,
+                                                       appVisChip.modelData.value)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                visible: root.statuses.allEntries.length === 0
+                text: qsTr("No background application tray icons detected")
+                color: root.tint(0.45)
+                font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
             }
 

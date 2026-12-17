@@ -137,12 +137,13 @@ Window {
     NotificationController { id: notifications }
     JobProgressController { id: copyJob }
 
-    // While a copy job runs, let Plasma draw its job notification: that is
-    // the only UI exposed with real pause/resume/cancel controls.
+    // While a copy job runs and plasmashell still owns org.kde.kuiserver, let
+    // Plasma draw its job notification for pause/resume/cancel controls. Once
+    // Dynamic Island owns org.kde.kuiserver directly, handle it inline.
     Binding {
         target: notifications
         property: "popupsDisabled"
-        value: config.disableNotificationPopups && !copyJob.active
+        value: config.disableNotificationPopups && (!copyJob.active || copyJob.servingDirect)
     }
     AudioController { id: audio }
     StatusNotifierController { id: statusNotifier }
@@ -334,11 +335,12 @@ Window {
                     const badge = badges[i];
                     if (config.notificationDirection === 0) {
                         bottom = Math.max(bottom, badge.y + badge.height + 6);
+                        left = Math.min(left, Math.max(0, badge.x - 6));
+                        right = Math.max(right, Math.min(win.width, badge.x + badge.width + 6));
                     } else if (config.notificationDirection === 1) {
                         left = Math.min(left, Math.max(0, badge.x - 6));
                     } else {
-                        right = Math.max(right, Math.min(win.width,
-                                                         badge.x + badge.width + 6));
+                        right = Math.max(right, Math.min(win.width, badge.x + badge.width + 6));
                     }
                 }
             }
@@ -371,10 +373,23 @@ Window {
         screenInfo.setInputMask(notificationWindow, mx, my, maskWidth, maskHeight);
     }
 
+    function updateTrayMenuMask() {
+        if (!trayMenuWindow.visible) {
+            screenInfo.setInputMask(trayMenuWindow, 0, 0, 1, 1);
+            return;
+        }
+        const mx = Math.round(Math.max(0, trayMenuWindow.menuX - 4));
+        const my = Math.round(Math.max(0, trayMenuWindow.menuY - 4));
+        const maskWidth = Math.min(trayContextMenu.width + 8, trayMenuWindow.width - mx);
+        const maskHeight = Math.min(trayContextMenu.height + 8, trayMenuWindow.height - my);
+        screenInfo.setInputMask(trayMenuWindow, mx, my, maskWidth, maskHeight);
+    }
+
     Component.onCompleted: {
         updateInputMask();
         updateTrayMask();
         updateNotificationMask();
+        updateTrayMenuMask();
     }
     onExpandedChanged: {
         if (expanded) {
@@ -390,6 +405,7 @@ Window {
             hoverCollapseTimer.stop();
             traySection = -1;
             trayHovered = false;
+            statusNotifier.closeContextMenu();
             if (notificationPanelOpen) {
                 notificationPanelOpen = false;
                 notifications.markAllRead();
@@ -402,9 +418,11 @@ Window {
         updateInputMask();
         updateTrayMask();
         updateNotificationMask();
+        updateTrayMenuMask();
     }
 
     onTraySectionChanged: {
+        statusNotifier.closeContextMenu();
         if (traySection >= 0) {
             notificationPanelOpen = false;
             audio.refresh();
@@ -517,13 +535,21 @@ Window {
         }
     }
 
+    Connections {
+        target: statusNotifier
+        function onContextMenuChanged() {
+            win.updateHoverCollapse();
+            win.updateTrayMenuMask();
+        }
+    }
+
     function updateHoverCollapse() {
         if (!win.expanded || !config.hoverToOpen) {
             hoverCollapseTimer.stop();
             return;
         }
         if (win.traySection >= 0 || win.trayHovered || win.notificationPanelOpen
-            || shellHover.hovered || expandedView.interacting) {
+            || statusNotifier.contextMenuOpen || shellHover.hovered || expandedView.interacting) {
             hoverCollapseTimer.stop();
         } else {
             hoverCollapseTimer.restart();
@@ -545,6 +571,7 @@ Window {
         onTriggered: {
             if (win.expanded && config.hoverToOpen && win.traySection < 0
                 && !win.trayHovered && !win.notificationPanelOpen
+                && !statusNotifier.contextMenuOpen
                 && !shellHover.hovered && !expandedView.interacting) {
                 win.expanded = false;
             }
@@ -851,7 +878,7 @@ Window {
         id: notificationBell
         objectName: "notificationBell"
         x: {
-            const shift = (win.copyVisible && win.bellVisible) ? 38 : 0;
+            const shift = (win.copyVisible && win.bellVisible) ? (copyProgress.width + 8) : 0;
             if (config.notificationDirection === 0) {
                 return Math.round((win.width - width) / 2) + shift;
             }
@@ -900,7 +927,7 @@ Window {
         }
     }
 
-    // ---------- closed-state copy progress circle ----------
+    // ---------- closed-state copy progress circle / pill ----------
     CopyProgress {
         id: copyProgress
         objectName: "copyProgress"
@@ -909,14 +936,21 @@ Window {
                 return Math.round((win.width - width) / 2);
             }
             if (config.notificationDirection === 1) {
-                return Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width;
+                return Math.max(4, Math.round((win.width - win.activeCollapsedWidth) / 2) - 6 - width);
             }
-            return Math.round((win.width + win.activeCollapsedWidth) / 2) + 6;
+            return Math.min(win.width - width - 4,
+                            Math.round((win.width + win.activeCollapsedWidth) / 2) + 6);
         }
         y: config.notificationDirection === 0
            ? win.collapsedHeight + 6
            : Math.round((win.collapsedHeight - height) / 2)
         percent: copyJob.percent
+        paused: copyJob.paused
+        servingDirect: copyJob.servingDirect
+        suspendable: copyJob.suspendable
+        killable: copyJob.killable
+        label: copyJob.label
+        textColor: win.textColor
         accentColor: win.accentColor
         surfaceColor: win.surfaceColor
         opacity: win.copyVisible ? 1.0 : 0.0
@@ -926,7 +960,10 @@ Window {
         Behavior on scale {
             NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
         }
-        onClicked: copyJob.focusFileManager()
+        onWidthChanged: win.updateInputMask()
+        onFocusRequested: copyJob.focusFileManager()
+        onTogglePauseRequested: copyJob.togglePause()
+        onCancelRequested: copyJob.cancel()
     }
 
     // ---------- system tray bar (below the island) ----------
@@ -935,6 +972,7 @@ Window {
         objectName: "trayBar"
         anchors.horizontalCenter: parent.horizontalCenter
         y: win.expandedHeight
+        statuses: statusNotifier
         currentSection: win.traySection
         textColor: win.textColor
         accentColor: win.accentColor
@@ -947,12 +985,19 @@ Window {
         Behavior on scale {
             NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
         }
+        onWidthChanged: win.updateInputMask()
         onSectionClicked: section => {
+            statusNotifier.closeContextMenu();
             if (win.traySection === section) {
                 win.traySection = -1;
             } else {
                 win.traySection = section;
             }
+        }
+        onConfigureRequested: {
+            statusNotifier.closeContextMenu();
+            win.traySection = 4;
+            trayPanel.configuringEntries = true;
         }
         onHoverChanged: hovered => {
             win.trayHovered = hovered;
@@ -964,6 +1009,7 @@ Window {
     TraySideBar {
         id: traySide
         objectName: "traySide"
+        statuses: statusNotifier
         side: config.trayDirection
         x: config.trayDirection === 1 ? (windowPadX - 8 - 36)
                                       : (windowPadX + expandedWidth)
@@ -983,11 +1029,17 @@ Window {
             NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
         }
         onSectionClicked: section => {
+            statusNotifier.closeContextMenu();
             if (win.traySection === section) {
                 win.traySection = -1;
             } else {
                 win.traySection = section;
             }
+        }
+        onConfigureRequested: {
+            statusNotifier.closeContextMenu();
+            win.traySection = 4;
+            trayPanel.configuringEntries = true;
         }
         onHoverChanged: hovered => {
             win.trayHovered = hovered;
@@ -1093,6 +1145,7 @@ Window {
             accentColor: win.accentColor
             surfaceColor: win.surfaceColor
             onCloseRequested: win.traySection = -1
+            onSwitchSectionRequested: section => win.traySection = section
             onOpenSettingsRequested: section => {
                 if (section === 0) {
                     volumeMonitor.openSettings();
@@ -1215,6 +1268,97 @@ Window {
         Component.onCompleted: win.updateNotificationMask()
     }
 
+    // ---------- StatusNotifier DBusMenu context menu overlay ----------
+    Window {
+        id: trayMenuWindow
+        objectName: "trayMenuWindow"
+
+        readonly property real screenWidth: screenInfo.geometry.width
+        readonly property real islandScreenLeft: Math.max(0, (screenWidth - win.width) / 2)
+
+        readonly property real menuX: {
+            let x;
+            if (win.traySection >= 0) {
+                // Anchor beside the open tray panel so it doesn't obscure the grid
+                const rightCandidate = trayWindow.panelX + trayWindow.panelWidth + 10;
+                if (rightCandidate + trayContextMenu.width <= screenWidth - 10) {
+                    x = rightCandidate;
+                } else {
+                    x = trayWindow.panelX - trayContextMenu.width - 10;
+                }
+            } else if (config.trayDirection === 1) {
+                x = islandScreenLeft + traySide.x - 10 - trayContextMenu.width;
+            } else if (config.trayDirection === 2) {
+                x = islandScreenLeft + traySide.x + traySide.width + 10;
+            } else {
+                x = (screenWidth - trayContextMenu.width) / 2;
+            }
+            return Math.round(Math.max(10, Math.min(screenWidth - trayContextMenu.width - 10, x)));
+        }
+
+        readonly property real menuY: {
+            if (win.traySection >= 0) {
+                return Math.round(trayWindow.panelY + 42);
+            }
+            if (config.trayDirection === 0) {
+                return Math.round(trayBar.y + trayBar.height + 8);
+            }
+            return 12;
+        }
+
+        property real reveal: 0.0
+        Behavior on reveal {
+            NumberAnimation {
+                duration: 200
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.45
+            }
+        }
+
+        visible: win.expanded && statusNotifier.contextMenuOpen
+                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
+        width: Math.max(1, screenInfo.geometry.width)
+        height: Math.min(screenInfo.geometry.height, 720)
+        color: "transparent"
+        flags: Qt.FramelessWindowHint
+
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.screen: screenInfo.primaryScreen
+        LayerShell.Window.wantsToBeOnActiveScreen: false
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        LayerShell.Window.scope: "dynamic-island-tray-menu"
+
+        onVisibleChanged: {
+            reveal = visible ? 1.0 : 0.0;
+            win.updateTrayMenuMask();
+        }
+        onMenuXChanged: win.updateTrayMenuMask()
+        onMenuYChanged: win.updateTrayMenuMask()
+        onWidthChanged: win.updateTrayMenuMask()
+        onHeightChanged: win.updateTrayMenuMask()
+
+        TrayContextMenu {
+            id: trayContextMenu
+            x: trayMenuWindow.menuX
+            y: trayMenuWindow.menuY - 8 * (1.0 - trayMenuWindow.reveal)
+            opacity: Math.max(0.0, Math.min(1.0, trayMenuWindow.reveal))
+            scale: 0.92 + 0.08 * trayMenuWindow.reveal
+            transformOrigin: Item.Top
+            title: statusNotifier.contextMenuTitle
+            menuItems: statusNotifier.contextMenuItems
+            textColor: win.textColor
+            accentColor: win.accentColor
+            surfaceColor: win.surfaceColor
+            onHeightChanged: win.updateTrayMenuMask()
+            onItemTriggered: menuId => statusNotifier.triggerMenuItem(menuId)
+            onCloseRequested: statusNotifier.closeContextMenu()
+        }
+
+        Component.onCompleted: win.updateTrayMenuMask()
+    }
+
     // Clicking anywhere outside the island dismisses it.
     Window {
         id: clickCatcher
@@ -1266,7 +1410,9 @@ Window {
         context: Qt.ApplicationShortcut
         enabled: win.expanded
         onActivated: {
-            if (win.notificationPanelOpen) {
+            if (statusNotifier.contextMenuOpen) {
+                statusNotifier.closeContextMenu();
+            } else if (win.notificationPanelOpen) {
                 win.notificationPanelOpen = false;
             } else if (win.traySection >= 0) {
                 win.traySection = -1;

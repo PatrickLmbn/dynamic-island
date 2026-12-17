@@ -223,7 +223,7 @@ void PowerController::readInhibitions()
         return;
     }
 
-    QDBusArgument dbusArgument = argument.value<QDBusArgument>();
+    const QDBusArgument dbusArgument = argument.value<QDBusArgument>();
     QVariantList inhibitors;
     dbusArgument.beginArray();
     while (!dbusArgument.atEnd()) {

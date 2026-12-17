@@ -56,16 +56,17 @@ qt_add_resources(dynamic-island "qml"
         qml/Island.qml
         qml/WaterdropShape.qml
         qml/CollapsedPill.qml
-        qml/CopyProgress.qml
         qml/ExpandedView.qml
         qml/IconButton.qml
         qml/Waveform.qml
         qml/Slider.qml
         qml/ToggleSwitch.qml
         qml/TrayBar.qml
+        qml/TrayContextMenu.qml
         qml/TrayPanel.qml
         qml/TraySideBar.qml
         qml/NotificationBell.qml
+        qml/CopyProgress.qml
         qml/NotificationPanel.qml
         qml/TextButton.qml
 )
