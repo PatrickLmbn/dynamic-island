@@ -67,6 +67,7 @@ qt_add_resources(dynamic-island "qml"
         qml/TraySideBar.qml
         qml/NotificationBell.qml
         qml/CopyProgress.qml
+        qml/CalendarPanel.qml
         qml/NotificationPanel.qml
         qml/TextButton.qml
 )

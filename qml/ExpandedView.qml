@@ -21,6 +21,7 @@ Item {
     property int notificationCount: 0
     property bool hasUnreadNotifications: false
     property bool notificationPanelOpen: false
+    property bool calendarPanelOpen: false
     // 0 = Media, 1 = Timer, 2 = Settings
     property int activePage: 0
     property int settingsTab: 0
@@ -34,6 +35,7 @@ Item {
     signal sessionActionTriggered
     signal collapseRequested
     signal toggleNotificationsRequested
+    signal toggleCalendarRequested
 
     onVisibleChanged: {
         if (!visible) {
@@ -1687,9 +1689,25 @@ Item {
         onClicked: root.activePage = (root.activePage === 1 ? 0 : 1)
     }
 
+    IconButton {
+        id: calendarButton
+        anchors.left: timerButton.visible ? timerButton.right : gearButton.right
+        anchors.top: parent.top
+        anchors.leftMargin: 4
+        anchors.topMargin: 8
+        z: 3
+        size: 22
+        primary: root.calendarPanelOpen
+        source: "view-calendar-symbolic"
+        text: root.calendarPanelOpen ? qsTr("Hide Calendar") : qsTr("Calendar")
+        accentColor: root.accentColor
+        textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
+        onClicked: root.toggleCalendarRequested()
+    }
+
     Item {
         id: bellButton
-        anchors.left: timerButton.visible ? timerButton.right : gearButton.right
+        anchors.left: calendarButton.right
         anchors.top: parent.top
         anchors.leftMargin: 4
         anchors.topMargin: 8

@@ -25,6 +25,7 @@ Window {
     property bool trayHovered: false
     property int traySection: -1
     property bool notificationPanelOpen: false
+    property bool calendarPanelOpen: false
     property bool fullscreenPeek: false
     property int peekHoverToken: 0
     readonly property bool fullscreenHidden: fullscreen.active && !fullscreenPeek
@@ -385,11 +386,24 @@ Window {
         screenInfo.setInputMask(trayMenuWindow, mx, my, maskWidth, maskHeight);
     }
 
+    function updateCalendarMask() {
+        if (!calendarWindow.visible) {
+            screenInfo.setInputMask(calendarWindow, 0, 0, 1, 1);
+            return;
+        }
+        const mx = Math.round(Math.max(0, calendarWindow.panelX - 4));
+        const my = Math.round(Math.max(0, calendarWindow.panelY - 4));
+        const maskWidth = Math.min(calendarPanel.width + 8, calendarWindow.width - mx);
+        const maskHeight = Math.min(calendarPanel.height + 8, calendarWindow.height - my);
+        screenInfo.setInputMask(calendarWindow, mx, my, maskWidth, maskHeight);
+    }
+
     Component.onCompleted: {
         updateInputMask();
         updateTrayMask();
         updateNotificationMask();
         updateTrayMenuMask();
+        updateCalendarMask();
     }
     onExpandedChanged: {
         if (expanded) {
@@ -405,6 +419,7 @@ Window {
             hoverCollapseTimer.stop();
             traySection = -1;
             trayHovered = false;
+            calendarPanelOpen = false;
             statusNotifier.closeContextMenu();
             if (notificationPanelOpen) {
                 notificationPanelOpen = false;
@@ -419,12 +434,14 @@ Window {
         updateTrayMask();
         updateNotificationMask();
         updateTrayMenuMask();
+        updateCalendarMask();
     }
 
     onTraySectionChanged: {
         statusNotifier.closeContextMenu();
         if (traySection >= 0) {
             notificationPanelOpen = false;
+            calendarPanelOpen = false;
             audio.refresh();
             if (traySection === 2) {
                 network.rescan();
@@ -440,11 +457,23 @@ Window {
     onNotificationPanelOpenChanged: {
         if (notificationPanelOpen) {
             traySection = -1;
+            calendarPanelOpen = false;
         } else if (expanded) {
             notifications.markAllRead();
         }
         updateHoverCollapse();
         updateNotificationMask();
+    }
+
+    onCalendarPanelOpenChanged: {
+        if (calendarPanelOpen) {
+            traySection = -1;
+            notificationPanelOpen = false;
+            statusNotifier.closeContextMenu();
+            calendarPanel.refreshToday(true);
+        }
+        updateHoverCollapse();
+        updateCalendarMask();
     }
 
     Connections {
@@ -471,6 +500,7 @@ Window {
             if (fullscreen.active) {
                 win.fullscreenPeek = win.pointerHovering || shellHover.hovered;
                 win.notificationPanelOpen = false;
+                win.calendarPanelOpen = false;
                 win.traySection = -1;
                 win.expanded = false;
             } else {
@@ -480,6 +510,7 @@ Window {
             win.updateInputMask();
             win.updateTrayMask();
             win.updateNotificationMask();
+            win.updateCalendarMask();
         }
     }
 
@@ -549,7 +580,8 @@ Window {
             return;
         }
         if (win.traySection >= 0 || win.trayHovered || win.notificationPanelOpen
-            || statusNotifier.contextMenuOpen || shellHover.hovered || expandedView.interacting) {
+            || win.calendarPanelOpen || statusNotifier.contextMenuOpen
+            || shellHover.hovered || expandedView.interacting) {
             hoverCollapseTimer.stop();
         } else {
             hoverCollapseTimer.restart();
@@ -571,7 +603,7 @@ Window {
         onTriggered: {
             if (win.expanded && config.hoverToOpen && win.traySection < 0
                 && !win.trayHovered && !win.notificationPanelOpen
-                && !statusNotifier.contextMenuOpen
+                && !win.calendarPanelOpen && !statusNotifier.contextMenuOpen
                 && !shellHover.hovered && !expandedView.interacting) {
                 win.expanded = false;
             }
@@ -866,10 +898,12 @@ Window {
             notificationCount: notifications.items.length
             hasUnreadNotifications: notifications.hasUnread
             notificationPanelOpen: win.notificationPanelOpen
+            calendarPanelOpen: win.calendarPanelOpen
             onInteractingChanged: win.updateHoverCollapse()
             onSessionActionTriggered: win.expanded = false
             onCollapseRequested: win.expanded = false
             onToggleNotificationsRequested: win.notificationPanelOpen = !win.notificationPanelOpen
+            onToggleCalendarRequested: win.calendarPanelOpen = !win.calendarPanelOpen
         }
     }
 
@@ -1360,6 +1394,75 @@ Window {
         Component.onCompleted: win.updateTrayMenuMask()
     }
 
+    // ---------- floating calendar popover ----------
+    Window {
+        id: calendarWindow
+        objectName: "calendarWindow"
+
+        readonly property real screenWidth: screenInfo.geometry.width
+        readonly property real panelX: Math.round(
+            Math.max(10, Math.min(screenWidth - calendarPanel.width - 10,
+                                  (screenWidth - calendarPanel.width) / 2)))
+        readonly property real panelY: (config.trayEnabled && config.trayDirection === 0)
+            ? Math.round(trayBar.y + trayBar.height + 8)
+            : Math.round(win.expandedHeight + 10)
+
+        property real reveal: 0.0
+        Behavior on reveal {
+            NumberAnimation {
+                duration: 300
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.55
+            }
+        }
+
+        visible: win.expanded && win.calendarPanelOpen
+                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
+        width: Math.max(1, screenInfo.geometry.width)
+        height: Math.min(screenInfo.geometry.height, 720)
+        color: "transparent"
+        flags: Qt.FramelessWindowHint
+
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.screen: screenInfo.primaryScreen
+        LayerShell.Window.wantsToBeOnActiveScreen: false
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        LayerShell.Window.scope: "dynamic-island-calendar"
+
+        onVisibleChanged: {
+            reveal = visible ? 1.0 : 0.0;
+            win.updateCalendarMask();
+        }
+        onPanelXChanged: win.updateCalendarMask()
+        onPanelYChanged: win.updateCalendarMask()
+        onWidthChanged: win.updateCalendarMask()
+        onHeightChanged: win.updateCalendarMask()
+
+        CalendarPanel {
+            id: calendarPanel
+            objectName: "calendarPanel"
+            x: calendarWindow.panelX
+            y: calendarWindow.panelY - 12 * (1.0 - calendarWindow.reveal)
+            opacity: Math.max(0.0, Math.min(1.0, calendarWindow.reveal))
+            scale: 0.90 + 0.10 * calendarWindow.reveal
+            transformOrigin: Item.Top
+            textColor: win.textColor
+            accentColor: win.accentColor
+            surfaceColor: win.surfaceColor
+            onHeightChanged: win.updateCalendarMask()
+            onCloseRequested: win.calendarPanelOpen = false
+            onOpenDateTimeSettingsRequested: {
+                win.calendarPanelOpen = false;
+                win.expanded = false;
+                session.openDateTimeSettings();
+            }
+        }
+
+        Component.onCompleted: win.updateCalendarMask()
+    }
+
     // Clicking anywhere outside the island dismisses it.
     Window {
         id: clickCatcher
@@ -1413,6 +1516,8 @@ Window {
         onActivated: {
             if (statusNotifier.contextMenuOpen) {
                 statusNotifier.closeContextMenu();
+            } else if (win.calendarPanelOpen) {
+                win.calendarPanelOpen = false;
             } else if (win.notificationPanelOpen) {
                 win.notificationPanelOpen = false;
             } else if (win.traySection >= 0) {

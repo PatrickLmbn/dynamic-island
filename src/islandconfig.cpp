@@ -2,6 +2,7 @@
 
 #include <KConfigGroup>
 #include <KSharedConfig>
+#include <kconfig_version.h>
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -188,7 +189,11 @@ static void saveEntry(const char *key, const QVariant &value)
     KConfigGroup group = KSharedConfig::openConfig(QStringLiteral("dynamicislandrc"))
                              ->group(QStringLiteral("General"));
     group.writeEntry(key, value);
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
     group.syncNow();
+#else
+    group.sync();
+#endif
 }
 
 void IslandConfig::setColorMode(int mode)

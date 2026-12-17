@@ -29,6 +29,11 @@ void SessionController::logout()
     invokeSessionAction(QStringLiteral("promptLogout"), QStringLiteral("logout"));
 }
 
+void SessionController::openDateTimeSettings()
+{
+    QProcess::startDetached(QStringLiteral("kcmshell6"), {QStringLiteral("kcm_clock")});
+}
+
 void SessionController::invokeSessionAction(const QString &promptMethod, const QString &fallbackMethod)
 {
     auto bus = QDBusConnection::sessionBus();

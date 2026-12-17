@@ -91,7 +91,7 @@ install_dependencies() {
         fi
 
         local extra_pkgs=()
-        for pkg in qml6-module-qtquick-shapes qml6-module-qtquick-layouts qml6-module-qtquick-window; do
+        for pkg in qml6-module-qtquick-controls qml6-module-qtquick-shapes qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-org-kde-layershell; do
             if apt-cache show "$pkg" >/dev/null 2>&1; then
                 extra_pkgs+=("$pkg")
             fi

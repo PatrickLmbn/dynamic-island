@@ -17,6 +17,7 @@ public:
     Q_INVOKABLE void shutdown();
     Q_INVOKABLE void restart();
     Q_INVOKABLE void logout();
+    Q_INVOKABLE void openDateTimeSettings();
 
 private:
     void invokeSessionAction(const QString &promptMethod, const QString &fallbackMethod);

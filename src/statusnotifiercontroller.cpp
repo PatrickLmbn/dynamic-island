@@ -2,6 +2,7 @@
 
 #include <KConfigGroup>
 #include <KSharedConfig>
+#include <kconfig_version.h>
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -451,7 +452,11 @@ void StatusNotifierController::saveSettings()
     for (auto it = m_entryVisibility.cbegin(); it != m_entryVisibility.cend(); ++it) {
         entriesGroup.writeEntry(it.key(), it.value());
     }
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
     entriesGroup.syncNow();
+#else
+    entriesGroup.sync();
+#endif
 }
 
 void StatusNotifierController::setShowAllEntries(bool showAll)

@@ -12,7 +12,7 @@
 
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.NetworkManager.wifi.scan" &&
-        subject.isInGroup("wheel")) {
+        (subject.isInGroup("wheel") || subject.isInGroup("sudo") || subject.isInGroup("netdev"))) {
         return polkit.Result.YES;
     }
 });
