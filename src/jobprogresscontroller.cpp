@@ -303,8 +303,15 @@ public:
             return true;
         }
 
-        if (member == QLatin1String("setSpeed")
-            || member == QLatin1String("setTotalAmount")
+        if (member == QLatin1String("setSpeed") && !message.arguments().isEmpty()) {
+            m_owner->updateJobSpeed(m_jobId, message.arguments().at(0).toULongLong());
+            if (message.isReplyRequired()) {
+                connection.send(message.createReply());
+            }
+            return true;
+        }
+
+        if (member == QLatin1String("setTotalAmount")
             || member == QLatin1String("setProcessedAmount")
             || member == QLatin1String("clearDescriptionField")
             || member == QLatin1String("setError")) {
@@ -469,6 +476,9 @@ void JobProgressController::updateJobFromV3(uint jobId, const QVariantMap &prope
                 job.percent = qBound(0, int(qRound(double(done) * 100.0 / double(total))), 100);
             }
         }
+        if (properties.contains(QStringLiteral("speed"))) {
+            job.speed = properties.value(QStringLiteral("speed")).toULongLong();
+        }
         if (properties.contains(QStringLiteral("suspended"))) {
             job.suspended = properties.value(QStringLiteral("suspended")).toBool();
         }
@@ -505,6 +515,17 @@ void JobProgressController::updateJobPercent(uint jobId, uint percent)
     for (TrackedJob &job : m_jobs) {
         if (job.id == jobId) {
             job.percent = qBound(0, int(percent), 100);
+            recomputeAggregateState();
+            return;
+        }
+    }
+}
+
+void JobProgressController::updateJobSpeed(uint jobId, qulonglong bytesPerSecond)
+{
+    for (TrackedJob &job : m_jobs) {
+        if (job.id == jobId) {
+            job.speed = bytesPerSecond;
             recomputeAggregateState();
             return;
         }
@@ -622,14 +643,17 @@ void JobProgressController::recomputeAggregateState()
     bool nextSuspendable = false;
     bool nextKillable = false;
     QString nextLabel;
+    QString nextSpeedText;
 
     if (nextActive) {
         int totalPct = 0;
+        qulonglong totalSpeed = 0;
         bool allPaused = true;
         for (const TrackedJob &job : m_jobs) {
             totalPct += job.percent;
             if (!job.suspended) {
                 allPaused = false;
+                totalSpeed += job.speed;
             }
             if (job.suspendable) {
                 nextSuspendable = true;
@@ -640,6 +664,15 @@ void JobProgressController::recomputeAggregateState()
         }
         nextPercent = qBound(0, totalPct / int(m_jobs.size()), 100);
         nextPaused = allPaused;
+
+        const double mbps = double(totalSpeed) / (1024.0 * 1024.0);
+        if (totalSpeed == 0) {
+            nextSpeedText = QStringLiteral("0 MB/s");
+        } else if (mbps >= 10.0) {
+            nextSpeedText = QStringLiteral("%1 MB/s").arg(qRound(mbps));
+        } else {
+            nextSpeedText = QStringLiteral("%1 MB/s").arg(mbps, 0, 'f', 1);
+        }
 
         const TrackedJob &latest = m_jobs.last();
         if (!latest.destLabel.isEmpty()) {
@@ -653,13 +686,14 @@ void JobProgressController::recomputeAggregateState()
 
     if (m_active != nextActive || m_percent != nextPercent || m_paused != nextPaused
         || m_suspendable != nextSuspendable || m_killable != nextKillable
-        || m_label != nextLabel) {
+        || m_label != nextLabel || m_speedText != nextSpeedText) {
         m_active = nextActive;
         m_percent = nextPercent;
         m_paused = nextPaused;
         m_suspendable = nextSuspendable;
         m_killable = nextKillable;
         m_label = nextLabel;
+        m_speedText = nextSpeedText;
         Q_EMIT stateChanged();
     }
 }

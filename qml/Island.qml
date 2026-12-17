@@ -950,6 +950,7 @@ Window {
         suspendable: copyJob.suspendable
         killable: copyJob.killable
         label: copyJob.label
+        speedText: copyJob.speedText
         textColor: win.textColor
         accentColor: win.accentColor
         surfaceColor: win.surfaceColor

@@ -15,6 +15,7 @@ Item {
     property bool suspendable: true
     property bool killable: true
     property string label: ""
+    property string speedText: ""
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
     property color surfaceColor: "#050507"
@@ -28,7 +29,7 @@ Item {
     signal togglePauseRequested
     signal cancelRequested
 
-    readonly property int expandedWidth: 30 + 38
+    readonly property int expandedWidth: 30 + (speedText.length > 0 ? 48 : 38)
                                          + (showPauseBtn ? 28 : 0)
                                          + (showCancelBtn ? 28 : 0)
                                          + 8
@@ -145,17 +146,33 @@ Item {
                 NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
             }
 
-            Text {
+            Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 34
-                text: root.percent + "%"
-                color: root.paused
-                       ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.60)
-                       : root.textColor
-                font.pixelSize: 10
-                font.bold: true
-                font.family: "monospace"
-                horizontalAlignment: Text.AlignHCenter
+                width: root.speedText.length > 0 ? 44 : 34
+                spacing: 0
+
+                Text {
+                    width: parent.width
+                    text: root.percent + "%"
+                    color: root.paused
+                           ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.60)
+                           : root.textColor
+                    font.pixelSize: root.speedText.length > 0 ? 9 : 10
+                    font.bold: true
+                    font.family: "monospace"
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                Text {
+                    visible: root.speedText.length > 0
+                    width: parent.width
+                    text: root.speedText
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.62)
+                    font.pixelSize: 8
+                    font.family: "monospace"
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                }
             }
 
             // Pause / Resume button (only when Dynamic Island owns org.kde.kuiserver)
