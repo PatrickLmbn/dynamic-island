@@ -255,6 +255,7 @@ Item {
 
                     IconButton {
                         size: 22
+                        pulseOnClick: true
                         source: "system-log-out"
                         text: qsTr("Log Out")
                         accentColor: root.accentColor
@@ -267,6 +268,7 @@ Item {
 
                     IconButton {
                         size: 22
+                        pulseOnClick: true
                         source: "system-reboot"
                         text: qsTr("Restart")
                         accentColor: root.accentColor
@@ -280,6 +282,7 @@ Item {
                     IconButton {
                         size: 22
                         danger: true
+                        pulseOnClick: true
                         source: "system-shutdown"
                         text: qsTr("Shut Down")
                         accentColor: root.accentColor

@@ -129,7 +129,10 @@ Window {
         }
     }
     IslandScreen { id: screenInfo }
-    FullscreenController { id: fullscreen }
+    FullscreenController {
+        id: fullscreen
+        screenName: screenInfo.primaryScreen ? screenInfo.primaryScreen.name : ""
+    }
     IslandConfig { id: config; objectName: "islandConfig" }
     WallpaperColor { id: wallpaper }
     NetworkController { id: network }

@@ -2,6 +2,7 @@
 
 #include <LayerShellQt/Window>
 
+#include <QCursor>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QProcess>
@@ -10,6 +11,40 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QTimer>
+
+BusyCursor::BusyCursor(QObject *parent)
+    : QObject(parent)
+    , m_timer(new QTimer(this))
+{
+    m_timer->setSingleShot(true);
+    connect(m_timer, &QTimer::timeout, this, &BusyCursor::clearBusy);
+}
+
+BusyCursor::~BusyCursor()
+{
+    clearBusy();
+}
+
+void BusyCursor::pulse(int durationMs)
+{
+    const int clamped = qBound(250, durationMs, 3000);
+    if (!m_busy) {
+        m_busy = true;
+        QGuiApplication::setOverrideCursor(QCursor(Qt::BusyCursor));
+        Q_EMIT busyChanged();
+    }
+    m_timer->start(clamped);
+}
+
+void BusyCursor::clearBusy()
+{
+    if (!m_busy) {
+        return;
+    }
+    m_busy = false;
+    QGuiApplication::restoreOverrideCursor();
+    Q_EMIT busyChanged();
+}
 
 IslandScreen::IslandScreen(QObject *parent)
     : QObject(parent)

@@ -8,11 +8,14 @@ Item {
     property color accentColor: "#ffffff"
     property color textColor: "#ffffff"
     property bool subtle: false
+    property bool pulseOnClick: true
 
     signal clicked
 
     implicitWidth: label.implicitWidth + 14
     implicitHeight: 20
+    scale: mouse.pressed ? 0.94 : 1.0
+    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
     Rectangle {
         anchors.fill: parent
@@ -43,7 +46,12 @@ Item {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.clicked()
+        cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+        onClicked: {
+            if (root.pulseOnClick) {
+                busyCursor.pulse(750);
+            }
+            root.clicked();
+        }
     }
 }

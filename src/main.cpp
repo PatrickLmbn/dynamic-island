@@ -55,7 +55,9 @@ int main(int argc, char *argv[])
     qmlRegisterType<IslandConfig>("org.kde.dynamicisland", 1, 0, "IslandConfig");
     qmlRegisterType<WallpaperColor>("org.kde.dynamicisland", 1, 0, "WallpaperColor");
 
+    BusyCursor busyCursor(&app);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("busyCursor"), &busyCursor);
     engine.rootContext()->setContextProperty(QStringLiteral("hoverToOpen"),
         !qEnvironmentVariableIsSet("DYNAMIC_ISLAND_NO_HOVER"));
 

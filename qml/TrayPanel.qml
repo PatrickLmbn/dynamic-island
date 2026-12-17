@@ -173,6 +173,7 @@ Item {
         IconButton {
             Layout.alignment: Qt.AlignVCenter
             size: 22
+            pulseOnClick: true
             source: "settings-configure"
             text: qsTr("Open system settings")
             accentColor: root.accentColor
@@ -1674,6 +1675,8 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 64
                         radius: 10
+                        scale: statusMouse.pressed ? 0.95 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                         color: statusMouse.containsMouse
                                ? root.tint(0.09)
                                : (needsAttention ? root.accent(0.12) : root.tint(0.04))
@@ -1745,8 +1748,9 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                            cursorShape: Qt.PointingHandCursor
+                            cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
                             onClicked: mouse => {
+                                busyCursor.pulse(750);
                                 if (mouse.button === Qt.RightButton) {
                                     root.statuses.openContextMenu(statusTile.modelData.service,
                                                                   statusTile.modelData.path);

@@ -170,8 +170,9 @@ Item {
                         id: cardMouse
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
                         onClicked: {
+                            busyCursor.pulse(700);
                             root.notifications.focusApp(card.modelData.id);
                             root.appFocused();
                         }

@@ -7,6 +7,34 @@
 #include <QString>
 
 class QQuickWindow;
+class QTimer;
+
+/**
+ * Provides a short loading/busy cursor pulse across all Dynamic Island
+ * LayerShell windows so clicks that trigger external apps or async actions
+ * give immediate visual cursor feedback on Wayland.
+ */
+class BusyCursor : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+
+public:
+    explicit BusyCursor(QObject *parent = nullptr);
+    ~BusyCursor() override;
+
+    bool busy() const { return m_busy; }
+    Q_INVOKABLE void pulse(int durationMs = 700);
+
+Q_SIGNALS:
+    void busyChanged();
+
+private:
+    void clearBusy();
+
+    bool m_busy = false;
+    QTimer *m_timer = nullptr;
+};
 
 /**
  * Resolves the *primary* display as configured in System Settings

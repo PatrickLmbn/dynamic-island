@@ -162,6 +162,17 @@ QString cleanMenuLabel(const QString &raw)
     return out;
 }
 
+QString prettifyTrayId(QString raw)
+{
+    // Strip Chromium/Electron internal tray suffixes like "_status_icon_1"
+    static const QRegularExpression suffixRe(
+        QStringLiteral("([_-]status[_-]?icon(?:[_-]?\\d+)?|[_-]tray[_-]?icon(?:[_-]?\\d+)?)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    raw.remove(suffixRe);
+    raw.replace(QLatin1Char('_'), QLatin1Char(' '));
+    return raw.simplified();
+}
+
 QString pixmapListToDataUrl(const QList<StatusPixmap> &pixmaps)
 {
     const StatusPixmap *best = nullptr;
@@ -562,11 +573,29 @@ void StatusNotifierController::loadItems()
 
         const QString id = properties.value(QStringLiteral("Id")).toString().trimmed();
         QString title = properties.value(QStringLiteral("Title")).toString().trimmed();
+
+        // Parse ToolTip (sa(iiay)ss) before falling back to Id for title
+        QString tooltipTitle;
+        QString tooltipBody;
+        const QVariant ttVar = unwrapVariant(properties.value(QStringLiteral("ToolTip")));
+        if (ttVar.userType() == qMetaTypeId<QDBusArgument>()) {
+            const QDBusArgument arg = ttVar.value<QDBusArgument>();
+            if (arg.currentType() == QDBusArgument::StructureType) {
+                StatusToolTip tt;
+                arg >> tt;
+                tooltipTitle = stripHtml(tt.title);
+                tooltipBody = stripHtml(tt.description);
+            }
+        }
+
         if (title.isEmpty()) {
-            title = id;
+            title = !tooltipTitle.isEmpty() ? tooltipTitle : prettifyTrayId(id);
         }
         if (title.isEmpty()) {
             continue;
+        }
+        if (tooltipTitle.isEmpty()) {
+            tooltipTitle = title;
         }
         const QString stableId = id.isEmpty() ? title : id;
 
@@ -586,23 +615,6 @@ void StatusNotifierController::loadItems()
         }
         if (menuPath == QLatin1String("/") || menuPath == QLatin1String("/NO_DBUSMENU")) {
             menuPath.clear();
-        }
-
-        // Parse ToolTip (sa(iiay)ss)
-        QString tooltipTitle;
-        QString tooltipBody;
-        const QVariant ttVar = unwrapVariant(properties.value(QStringLiteral("ToolTip")));
-        if (ttVar.userType() == qMetaTypeId<QDBusArgument>()) {
-            const QDBusArgument arg = ttVar.value<QDBusArgument>();
-            if (arg.currentType() == QDBusArgument::StructureType) {
-                StatusToolTip tt;
-                arg >> tt;
-                tooltipTitle = stripHtml(tt.title);
-                tooltipBody = stripHtml(tt.description);
-            }
-        }
-        if (tooltipTitle.isEmpty()) {
-            tooltipTitle = title;
         }
 
         const QString iconThemePath = properties.value(QStringLiteral("IconThemePath")).toString().trimmed();

@@ -273,12 +273,15 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             enabled: rowWrapper.isEnabled
-                            cursorShape: rowWrapper.isEnabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            cursorShape: !rowWrapper.isEnabled
+                                         ? Qt.ArrowCursor
+                                         : (busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor)
                             onClicked: {
                                 if (rowWrapper.hasSub) {
                                     root.pushSubmenu(rowWrapper.modelData.label,
                                                      rowWrapper.modelData.children);
                                 } else {
+                                    busyCursor.pulse(700);
                                     root.itemTriggered(rowWrapper.modelData.id);
                                 }
                             }

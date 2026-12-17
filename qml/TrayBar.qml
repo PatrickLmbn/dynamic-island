@@ -203,6 +203,8 @@ Item {
                     width: 24
                     height: 24
                     radius: 12
+                    scale: appMouse.pressed ? 0.90 : 1.0
+                    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                     color: appMouse.containsMouse
                            ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
                            : (needsAttention
@@ -254,8 +256,9 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
                         onClicked: mouse => {
+                            busyCursor.pulse(700);
                             if (mouse.button === Qt.RightButton) {
                                 root.statuses.openContextMenu(appChip.modelData.service,
                                                               appChip.modelData.path);

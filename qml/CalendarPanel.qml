@@ -382,8 +382,11 @@ Item {
                     id: dtMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openDateTimeSettingsRequested()
+                    cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                    onClicked: {
+                        busyCursor.pulse(850);
+                        root.openDateTimeSettingsRequested();
+                    }
                 }
             }
         }
