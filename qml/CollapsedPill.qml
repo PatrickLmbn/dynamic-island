@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
@@ -31,9 +32,16 @@ Item {
     property bool timerActive: false
     property string timerText: ""
 
+    property bool micActive: false
+    property bool cameraActive: false
+    property bool recordingActive: false
+    property string recordingDuration: ""
+    property string privacySummary: ""
+
     signal hovered
     signal hoverExited
     signal clicked
+    signal dateClicked
     signal playPauseClicked
     signal volumeDelta(int delta)
 
@@ -170,7 +178,7 @@ Item {
             Component.onCompleted: updateTime()
 
             Rectangle {
-                visible: root.timerActive
+                visible: root.timerActive && !root.recordingActive
                 anchors.verticalCenter: parent.verticalCenter
                 width: 6
                 height: 6
@@ -178,20 +186,41 @@ Item {
                 color: root.accentColor
 
                 SequentialAnimation on opacity {
-                    running: root.timerActive && root.visible && normalLayer.visible
+                    running: root.timerActive && !root.recordingActive && root.visible && normalLayer.visible
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
                 }
             }
 
+            // Live Screen Recording pulsing red dot
+            Rectangle {
+                visible: root.recordingActive
+                anchors.verticalCenter: parent.verticalCenter
+                width: 7
+                height: 7
+                radius: 3.5
+                color: "#f87171"
+
+                SequentialAnimation on opacity {
+                    running: root.recordingActive && root.visible && normalLayer.visible
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                }
+            }
+
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                color: root.timerActive ? root.accentColor : root.textColor
+                color: root.recordingActive
+                       ? "#f87171"
+                       : (root.timerActive ? root.accentColor : root.textColor)
                 font.pixelSize: 11
                 font.bold: true
-                font.family: root.timerActive ? "monospace" : ""
-                text: root.timerActive ? root.timerText : clockRow.timeText
+                font.family: (root.recordingActive || root.timerActive) ? "monospace" : ""
+                text: root.recordingActive
+                      ? ("REC " + root.recordingDuration)
+                      : (root.timerActive ? root.timerText : clockRow.timeText)
             }
 
             Rectangle {
@@ -203,11 +232,55 @@ Item {
             }
 
             Text {
+                id: dateLabel
                 anchors.verticalCenter: parent.verticalCenter
                 color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.72)
                 font.pixelSize: 11
                 font.weight: Font.Medium
-                text: root.timerActive ? clockRow.timeText : clockRow.dateText
+                text: (root.recordingActive || root.timerActive) ? clockRow.timeText : clockRow.dateText
+
+                // Clicking the date text directly opens the island + Calendar popover
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    enabled: root.interactive && !root.recordingActive && !root.timerActive
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.dateClicked()
+                }
+            }
+        }
+
+        // Mic (orange) & Camera (green) privacy indicator dots
+        Row {
+            id: privacyDots
+            visible: root.micActive || root.cameraActive
+            anchors.left: artFrame.right
+            anchors.leftMargin: 5
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 3
+
+            Rectangle {
+                visible: root.cameraActive
+                width: 6
+                height: 6
+                radius: 3
+                color: "#4ade80"
+            }
+
+            Rectangle {
+                visible: root.micActive
+                width: 6
+                height: 6
+                radius: 3
+                color: "#fb923c"
+            }
+
+            QQC2.ToolTip.visible: privacyHover.hovered && root.privacySummary.length > 0
+            QQC2.ToolTip.delay: 250
+            QQC2.ToolTip.text: root.privacySummary
+
+            HoverHandler {
+                id: privacyHover
             }
         }
 

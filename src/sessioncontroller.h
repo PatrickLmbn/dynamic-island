@@ -18,6 +18,7 @@ public:
     Q_INVOKABLE void restart();
     Q_INVOKABLE void logout();
     Q_INVOKABLE void openDateTimeSettings();
+    Q_INVOKABLE void playTimerChime();
 
 private:
     void invokeSessionAction(const QString &promptMethod, const QString &fallbackMethod);

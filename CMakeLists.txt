@@ -11,6 +11,7 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick DBus)
 find_package(KF6Config REQUIRED)
+find_package(KF6GlobalAccel QUIET)
 find_package(LayerShellQt REQUIRED)
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
@@ -23,15 +24,20 @@ add_executable(dynamic-island
     src/audiomonitor.cpp
     src/bluetoothcontroller.cpp
     src/brightnessmonitor.cpp
+    src/calendarcontroller.cpp
+    src/clipboardcontroller.cpp
     src/fullscreencontroller.cpp
     src/islandconfig.cpp
     src/islandscreen.cpp
     src/jobprogresscontroller.cpp
+    src/kdeconnectcontroller.cpp
     src/mpriscontroller.cpp
     src/networkcontroller.cpp
     src/notificationcontroller.cpp
     src/powercontroller.cpp
+    src/privacymonitor.cpp
     src/sessioncontroller.cpp
+    src/shelfcontroller.cpp
     src/statusnotifiercontroller.cpp
     src/systemmonitor.cpp
     src/volumemonitor.cpp
@@ -49,6 +55,11 @@ target_link_libraries(dynamic-island PRIVATE
     KF6::ConfigCore
     LayerShellQt::Interface
 )
+
+if(KF6GlobalAccel_FOUND)
+    target_compile_definitions(dynamic-island PRIVATE HAVE_KF6_GLOBALACCEL=1)
+    target_link_libraries(dynamic-island PRIVATE KF6::GlobalAccel)
+endif()
 
 qt_add_resources(dynamic-island "qml"
     PREFIX "/"
@@ -68,6 +79,8 @@ qt_add_resources(dynamic-island "qml"
         qml/NotificationBell.qml
         qml/CopyProgress.qml
         qml/CalendarPanel.qml
+        qml/ClipboardPanel.qml
+        qml/ShelfPanel.qml
         qml/NotificationPanel.qml
         qml/TextButton.qml
 )

@@ -55,6 +55,9 @@ class IslandScreen : public QObject
     Q_PROPERTY(bool windowsSuspended READ windowsSuspended NOTIFY windowsSuspendedChanged)
     Q_PROPERTY(QRect geometry READ geometry NOTIFY geometryChanged)
     Q_PROPERTY(QRect availableGeometry READ availableGeometry NOTIFY geometryChanged)
+    Q_PROPERTY(QStringList availableScreens READ availableScreens NOTIFY availableScreensChanged)
+    Q_PROPERTY(QString preferredScreen READ preferredScreen WRITE setPreferredScreen
+               NOTIFY preferredScreenChanged)
 
 public:
     explicit IslandScreen(QObject *parent = nullptr);
@@ -63,6 +66,9 @@ public:
     bool windowsSuspended() const { return m_windowsSuspended; }
     QRect geometry() const;
     QRect availableGeometry() const;
+    QStringList availableScreens() const { return m_availableScreens; }
+    QString preferredScreen() const { return m_preferredScreen; }
+    void setPreferredScreen(const QString &screenName);
 
     /** Attach a QML window whose layer-shell surface should follow this screen. */
     Q_INVOKABLE void attachWindow(QQuickWindow *window);
@@ -80,6 +86,8 @@ Q_SIGNALS:
     void primaryScreenChanged();
     void windowsSuspendedChanged();
     void geometryChanged();
+    void availableScreensChanged();
+    void preferredScreenChanged();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -92,6 +100,32 @@ private:
 
     QScreen *m_primary = nullptr;
     bool m_windowsSuspended = false;
+    QStringList m_availableScreens;
+    QString m_preferredScreen;
     QList<QQuickWindow *> m_windows;
     QHash<QQuickWindow *, QRect> m_masks;
+};
+
+/**
+ * Exposes global D-Bus control endpoints (/Control on org.kde.DynamicIsland)
+ * and registers a native KDE Plasma global shortcut (Meta+I) via KGlobalAccel
+ * when available, so users can toggle Dynamic Island or its popovers from the
+ * keyboard.
+ */
+class GlobalShortcutController : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit GlobalShortcutController(QObject *parent = nullptr);
+    ~GlobalShortcutController() override;
+
+Q_SIGNALS:
+    void toggleIslandRequested();
+    void toggleCalendarRequested();
+    void toggleClipboardRequested();
+    void toggleShelfRequested();
+
+private:
+    QObject *m_dbusHook = nullptr;
 };

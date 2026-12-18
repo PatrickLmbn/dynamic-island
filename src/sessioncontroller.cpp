@@ -34,6 +34,15 @@ void SessionController::openDateTimeSettings()
     QProcess::startDetached(QStringLiteral("kcmshell6"), {QStringLiteral("kcm_clock")});
 }
 
+void SessionController::playTimerChime()
+{
+    if (!QProcess::startDetached(QStringLiteral("paplay"),
+                                 {QStringLiteral("/usr/share/sounds/freedesktop/stereo/complete.oga")})) {
+        QProcess::startDetached(QStringLiteral("canberra-gtk-play"),
+                                {QStringLiteral("-i"), QStringLiteral("complete")});
+    }
+}
+
 void SessionController::invokeSessionAction(const QString &promptMethod, const QString &fallbackMethod)
 {
     auto bus = QDBusConnection::sessionBus();

@@ -62,15 +62,15 @@ install_dependencies() {
         sudo pacman -S --needed --noconfirm \
             cmake gcc extra-cmake-modules \
             qt6-base qt6-declarative \
-            kconfig layer-shell-qt kirigami \
-            pipewire-pulse wireplumber
+            kconfig kglobalaccel layer-shell-qt kirigami \
+            pipewire-pulse wireplumber wl-clipboard curl
     elif command -v dnf >/dev/null 2>&1; then
         log "Detected dnf (Fedora / Nobara)"
         sudo dnf install -y \
             cmake gcc-c++ extra-cmake-modules \
             qt6-qtbase-devel qt6-qtdeclarative-devel \
-            kf6-kconfig-devel layer-shell-qt-devel kf6-kirigami \
-            pipewire-utils pulseaudio-utils wireplumber
+            kf6-kconfig-devel kf6-kglobalaccel-devel layer-shell-qt-devel kf6-kirigami \
+            pipewire-utils pulseaudio-utils wireplumber wl-clipboard curl
     elif command -v apt-get >/dev/null 2>&1; then
         log "Detected apt (Ubuntu / Kubuntu / KDE Neon / Debian)"
         sudo apt-get update
@@ -91,7 +91,7 @@ install_dependencies() {
         fi
 
         local extra_pkgs=()
-        for pkg in qml6-module-qtquick-controls qml6-module-qtquick-shapes qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-org-kde-layershell; do
+        for pkg in libkf6globalaccel-dev qml6-module-qtquick-controls qml6-module-qtquick-shapes qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-org-kde-layershell wl-clipboard curl; do
             if apt-cache show "$pkg" >/dev/null 2>&1; then
                 extra_pkgs+=("$pkg")
             fi
@@ -108,8 +108,8 @@ install_dependencies() {
         sudo zypper install -y \
             cmake gcc-c++ extra-cmake-modules \
             qt6-base-devel qt6-qtdeclarative-devel \
-            kf6-kconfig-devel layer-shell-qt6-devel kf6-kirigami-imports \
-            pulseaudio-utils wireplumber
+            kf6-kconfig-devel kf6-kglobalaccel-devel layer-shell-qt6-devel kf6-kirigami-imports \
+            pulseaudio-utils wireplumber wl-clipboard curl
     else
         warn "Unsupported package manager. Install Qt6 (Core, Gui, Qml, Quick, DBus, Shapes), KF6Config, LayerShellQt6, Kirigami6, ECM, CMake, C++20 compiler, and PipeWire/PulseAudio utils manually, then re-run with --no-deps."
         exit 1

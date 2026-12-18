@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
@@ -15,6 +16,9 @@ Item {
     required property var session
     required property var config
     required property var timerModel
+    required property var privacy
+    required property var kdeConnect
+    required property var screenInfo
 
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
@@ -22,6 +26,9 @@ Item {
     property bool hasUnreadNotifications: false
     property bool notificationPanelOpen: false
     property bool calendarPanelOpen: false
+    property bool clipboardPanelOpen: false
+    property bool shelfPanelOpen: false
+    property int shelfCount: 0
     // 0 = Media, 1 = Timer, 2 = Settings
     property int activePage: 0
     property int settingsTab: 0
@@ -36,6 +43,8 @@ Item {
     signal collapseRequested
     signal toggleNotificationsRequested
     signal toggleCalendarRequested
+    signal toggleClipboardRequested
+    signal toggleShelfRequested
 
     onVisibleChanged: {
         if (!visible) {
@@ -96,13 +105,19 @@ Item {
 
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-        // Clicking spinning circular cover raises/focuses the playing window
-        Item {
-            id: artFrame
+        // Left column: spinning circular cover + Clipboard & File Shelf quick buttons
+        ColumnLayout {
             Layout.preferredWidth: 76
-            Layout.preferredHeight: 76
-            Layout.topMargin: 16
             Layout.alignment: Qt.AlignVCenter
+            Layout.topMargin: 20
+            spacing: 5
+
+            // Clicking spinning circular cover raises/focuses the playing window
+            Item {
+                id: artFrame
+                Layout.preferredWidth: 68
+                Layout.preferredHeight: 68
+                Layout.alignment: Qt.AlignHCenter
 
             property real angle: 0
             scale: artMouse.pressed ? 0.94 : (artMouse.containsMouse && root.player.hasPlayer ? 1.04 : 1.0)
@@ -194,6 +209,84 @@ Item {
             }
         }
 
+            Row {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 4
+
+                IconButton {
+                    size: 22
+                    primary: root.clipboardPanelOpen
+                    source: "edit-paste-symbolic"
+                    text: root.clipboardPanelOpen ? qsTr("Hide Clipboard") : qsTr("Clipboard History")
+                    accentColor: root.accentColor
+                    textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
+                    onClicked: root.toggleClipboardRequested()
+                }
+
+                Item {
+                    width: 22
+                    height: 22
+
+                    IconButton {
+                        anchors.fill: parent
+                        size: 22
+                        primary: root.shelfPanelOpen || root.shelfCount > 0
+                        source: "folder-symbolic"
+                        text: root.shelfPanelOpen ? qsTr("Hide File Shelf") : qsTr("File Shelf (Drop Zone)")
+                        accentColor: root.accentColor
+                        textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
+                        onClicked: root.toggleShelfRequested()
+                    }
+
+                    Rectangle {
+                        visible: root.shelfCount > 0
+                        width: 6
+                        height: 6
+                        radius: 3
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.rightMargin: 1
+                        anchors.topMargin: 1
+                        color: root.accentColor
+                        border.width: 1
+                        border.color: "#050507"
+                    }
+                }
+
+                Item {
+                    id: bellButton
+                    width: 22
+                    height: 22
+                    visible: root.config.notificationsEnabled && (root.notificationCount > 0 || root.notificationPanelOpen)
+
+                    IconButton {
+                        anchors.fill: parent
+                        size: 22
+                        primary: root.notificationPanelOpen || root.hasUnreadNotifications
+                        source: "notification-active-symbolic"
+                        text: root.notificationPanelOpen ? qsTr("Hide Notifications") : qsTr("Notifications")
+                        accentColor: root.accentColor
+                        textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
+                        onClicked: root.toggleNotificationsRequested()
+                    }
+
+                    Rectangle {
+                        visible: root.hasUnreadNotifications
+                        width: 6
+                        height: 6
+                        radius: 3
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.rightMargin: 1
+                        anchors.topMargin: 1
+                        color: root.accentColor
+                        border.width: 1
+                        border.color: "#050507"
+                    }
+                }
+            }
+        }
+
         // Media info & controls
         ColumnLayout {
             Layout.fillWidth: true
@@ -251,7 +344,149 @@ Item {
 
                 RowLayout {
                     Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                    spacing: 2
+                    spacing: 3
+
+                    // Live Privacy / Screen Recording pill (never overlaps title)
+                    Rectangle {
+                        id: privacyChip
+                        visible: root.privacy && root.privacy.anyActive
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: privacyChipRow.implicitWidth + 10
+                        implicitHeight: 20
+                        radius: 10
+                        color: root.privacy && root.privacy.recordingActive
+                               ? Qt.rgba(0.97, 0.44, 0.44, 0.20)
+                               : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+                        border.width: 1
+                        border.color: root.privacy && root.privacy.recordingActive
+                                      ? Qt.rgba(0.97, 0.44, 0.44, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
+
+                        Row {
+                            id: privacyChipRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Rectangle {
+                                visible: root.privacy && root.privacy.recordingActive
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: "#f87171"
+                            }
+
+                            Rectangle {
+                                visible: root.privacy && root.privacy.cameraActive
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: "#4ade80"
+                            }
+
+                            Rectangle {
+                                visible: root.privacy && root.privacy.micActive
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 6
+                                height: 6
+                                radius: 3
+                                color: "#fb923c"
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.privacy && root.privacy.recordingActive
+                                      ? ("REC " + root.privacy.recordingDuration)
+                                      : (root.privacy && root.privacy.cameraActive ? qsTr("CAM") : qsTr("MIC"))
+                                color: root.privacy && root.privacy.recordingActive ? "#fca5a5" : root.textColor
+                                font.pixelSize: 9
+                                font.bold: true
+                                font.family: "monospace"
+                            }
+                        }
+
+                        QQC2.ToolTip.visible: privacyChipHover.hovered && root.privacy && root.privacy.summaryText.length > 0
+                        QQC2.ToolTip.delay: 250
+                        QQC2.ToolTip.text: root.privacy ? root.privacy.summaryText : ""
+
+                        HoverHandler {
+                            id: privacyChipHover
+                        }
+                    }
+
+                    // KDE Connect paired phone pill (click: Ring, right-click: Send Clipboard)
+                    Rectangle {
+                        id: phoneChip
+                        visible: root.config.kdeConnectEnabled && root.kdeConnect && root.kdeConnect.connected
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: phoneChipRow.implicitWidth + 10
+                        implicitHeight: 20
+                        radius: 10
+                        scale: phoneMouse.pressed ? 0.94 : 1.0
+                        Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                        color: phoneMouse.containsMouse
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.24)
+                               : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
+                        border.width: 1
+                        border.color: phoneMouse.containsMouse
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.14)
+
+                        Row {
+                            id: phoneChipRow
+                            anchors.centerIn: parent
+                            spacing: 4
+
+                            Kirigami.Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 11
+                                height: 11
+                                isMask: true
+                                source: "smartphone-symbolic"
+                                color: root.kdeConnect && root.kdeConnect.batteryCharging
+                                       ? "#4ade80"
+                                       : root.textColor
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: (root.kdeConnect && root.kdeConnect.batteryCharge >= 0)
+                                      ? (root.kdeConnect.batteryCharge + "%")
+                                      : (root.kdeConnect ? root.kdeConnect.deviceName : "")
+                                color: root.textColor
+                                font.pixelSize: 9
+                                font.bold: true
+                                font.family: "monospace"
+                            }
+                        }
+
+                        QQC2.ToolTip.visible: phoneMouse.containsMouse
+                        QQC2.ToolTip.delay: 250
+                        QQC2.ToolTip.text: {
+                            if (!root.kdeConnect) return "";
+                            const bat = root.kdeConnect.batteryCharge >= 0
+                                        ? (" · " + root.kdeConnect.batteryCharge + "%" + (root.kdeConnect.batteryCharging ? " ⚡" : ""))
+                                        : "";
+                            return root.kdeConnect.deviceName + bat + "\n" + qsTr("Click: Ring phone · Right-click: Send clipboard");
+                        }
+
+                        MouseArea {
+                            id: phoneMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                            onClicked: mouse => {
+                                busyCursor.pulse(700);
+                                if (mouse.button === Qt.RightButton) {
+                                    root.kdeConnect.sendClipboard();
+                                } else {
+                                    root.kdeConnect.ringDevice();
+                                }
+                            }
+                        }
+                    }
 
                     IconButton {
                         size: 22
@@ -579,21 +814,59 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.leftMargin: bellButton.visible ? 78 : 52
-            spacing: 8
+            Layout.leftMargin: 78
+            spacing: 4
 
-            Text {
-                text: qsTr("Quick Timer")
-                color: root.textColor
-                font.pixelSize: 13
-                font.bold: true
-                Layout.fillWidth: true
+            Repeater {
+                model: [
+                    { label: qsTr("Timer"), idx: 0 },
+                    { label: qsTr("Pomodoro"), idx: 1 },
+                    { label: qsTr("Stopwatch"), idx: 2 }
+                ]
+
+                delegate: Rectangle {
+                    id: timerModeChip
+                    required property var modelData
+                    readonly property bool active: root.timerModel.mode === modelData.idx
+
+                    implicitWidth: tmText.implicitWidth + 10
+                    implicitHeight: 20
+                    radius: 10
+                    color: active
+                           ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.24)
+                           : (tmMouse.containsMouse
+                              ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                              : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
+                    border.width: 1
+                    border.color: active
+                                  ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                    Text {
+                        id: tmText
+                        anchors.centerIn: parent
+                        text: timerModeChip.modelData.label
+                        color: timerModeChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                        font.pixelSize: 9
+                        font.bold: timerModeChip.active
+                    }
+
+                    MouseArea {
+                        id: tmMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.timerModel.setMode(timerModeChip.modelData.idx)
+                    }
+                }
             }
 
+            Item { Layout.fillWidth: true }
+
             Text {
-                text: root.timerModel.running ? qsTr("Running") : (root.timerModel.remainingSeconds > 0 ? qsTr("Paused") : qsTr("Ready"))
+                text: root.timerModel.statusLabel
                 color: root.timerModel.running ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
-                font.pixelSize: 11
+                font.pixelSize: 10
                 font.bold: root.timerModel.running
             }
         }
@@ -743,7 +1016,7 @@ Item {
         RowLayout {
             z: 2
             Layout.fillWidth: true
-            Layout.leftMargin: bellButton.visible ? 78 : 52
+            Layout.leftMargin: 78
             Layout.preferredHeight: 22
             Layout.alignment: Qt.AlignTop
             spacing: 6
@@ -1273,6 +1546,73 @@ Item {
                 }
             }
 
+            // Display / Monitor Picker (always visible across all color modes)
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 5
+
+                Text {
+                    text: qsTr("Display")
+                    color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.62)
+                    font.pixelSize: 10
+                    Layout.preferredWidth: 42
+                }
+
+                Repeater {
+                    model: {
+                        const list = [
+                            { label: qsTr("Primary"), value: "" },
+                            { label: qsTr("Active"), value: "active" }
+                        ];
+                        if (root.screenInfo && root.screenInfo.availableScreens) {
+                            for (let i = 0; i < root.screenInfo.availableScreens.length; ++i) {
+                                const name = root.screenInfo.availableScreens[i];
+                                list.push({ label: name, value: name });
+                            }
+                        }
+                        return list;
+                    }
+
+                    delegate: Rectangle {
+                        id: monChip
+                        required property var modelData
+                        readonly property bool active: root.config.preferredScreen === modelData.value
+
+                        implicitWidth: monText.implicitWidth + 10
+                        implicitHeight: 19
+                        radius: 9.5
+                        color: active
+                               ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.24)
+                               : (monMouse.containsMouse
+                                  ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.12)
+                                  : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.06))
+                        border.width: 1
+                        border.color: active
+                                      ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.55)
+                                      : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.10)
+
+                        Text {
+                            id: monText
+                            anchors.centerIn: parent
+                            text: monChip.modelData.label
+                            color: monChip.active ? root.accentColor : Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.80)
+                            font.pixelSize: 9
+                            font.bold: monChip.active
+                        }
+
+                        MouseArea {
+                            id: monMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.config.preferredScreen = monChip.modelData.value
+                        }
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
             Item { Layout.fillHeight: true }
         }
 
@@ -1282,7 +1622,7 @@ Item {
             Layout.fillHeight: true
             Layout.alignment: Qt.AlignTop
             columns: 2
-            rowSpacing: 5
+            rowSpacing: 4
             columnSpacing: 5
             visible: root.settingsTab === 1
 
@@ -1290,21 +1630,39 @@ Item {
                 model: [
                     {
                         key: "hud",
-                        title: qsTr("Volume & Brightness HUD"),
+                        title: qsTr("Vol & Bright HUD"),
                         desc: qsTr("Level bar in the notch"),
                         enabled: root.config.hudEnabled
                     },
                     {
                         key: "timer",
-                        title: qsTr("Quick Timer"),
-                        desc: qsTr("Countdown & live badge"),
+                        title: qsTr("Timer / Pomodoro"),
+                        desc: qsTr("Countdown & stopwatch"),
                         enabled: root.config.timerEnabled
                     },
                     {
                         key: "alerts",
-                        title: qsTr("Battery & Bluetooth"),
-                        desc: qsTr("Charger, low battery & device pills"),
+                        title: qsTr("Battery & BT Alerts"),
+                        desc: qsTr("Charger & device pills"),
                         enabled: root.config.systemAlertsEnabled
+                    },
+                    {
+                        key: "privacy",
+                        title: qsTr("Mic / Cam / Rec"),
+                        desc: qsTr("PipeWire privacy dots"),
+                        enabled: root.config.privacyEnabled
+                    },
+                    {
+                        key: "weather",
+                        title: qsTr("Calendar Weather"),
+                        desc: qsTr("Live temp in calendar"),
+                        enabled: root.config.weatherEnabled
+                    },
+                    {
+                        key: "kdeconnect",
+                        title: qsTr("KDE Connect"),
+                        desc: qsTr("Phone battery & ring"),
+                        enabled: root.config.kdeConnectEnabled
                     }
                 ]
 
@@ -1313,7 +1671,7 @@ Item {
                     required property var modelData
 
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 42
+                    Layout.preferredHeight: 30
                     radius: 8
                     color: actMouse.containsMouse
                            ? Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.08)
@@ -1321,9 +1679,9 @@ Item {
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 9
-                        anchors.rightMargin: 7
-                        spacing: 6
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 6
+                        spacing: 4
 
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -1333,7 +1691,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: actRow.modelData.title
                                 color: root.textColor
-                                font.pixelSize: 10
+                                font.pixelSize: 9
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
@@ -1341,7 +1699,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: actRow.modelData.desc
                                 color: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.55)
-                                font.pixelSize: 9
+                                font.pixelSize: 8
                                 elide: Text.ElideRight
                             }
                         }
@@ -1367,6 +1725,12 @@ Item {
                                 root.config.timerEnabled = !root.config.timerEnabled;
                             } else if (actRow.modelData.key === "alerts") {
                                 root.config.systemAlertsEnabled = !root.config.systemAlertsEnabled;
+                            } else if (actRow.modelData.key === "privacy") {
+                                root.config.privacyEnabled = !root.config.privacyEnabled;
+                            } else if (actRow.modelData.key === "weather") {
+                                root.config.weatherEnabled = !root.config.weatherEnabled;
+                            } else if (actRow.modelData.key === "kdeconnect") {
+                                root.config.kdeConnectEnabled = !root.config.kdeConnectEnabled;
                             }
                         }
                     }
@@ -1706,43 +2070,6 @@ Item {
         accentColor: root.accentColor
         textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
         onClicked: root.toggleCalendarRequested()
-    }
-
-    Item {
-        id: bellButton
-        anchors.left: calendarButton.right
-        anchors.top: parent.top
-        anchors.leftMargin: 4
-        anchors.topMargin: 8
-        z: 3
-        width: 22
-        height: 22
-        visible: root.config.notificationsEnabled && (root.notificationCount > 0 || root.notificationPanelOpen)
-
-        IconButton {
-            anchors.fill: parent
-            size: 22
-            primary: root.notificationPanelOpen || root.hasUnreadNotifications
-            source: "notification-active-symbolic"
-            text: root.notificationPanelOpen ? qsTr("Hide Notifications") : qsTr("Notifications")
-            accentColor: root.accentColor
-            textColor: Qt.rgba(root.textColor.r, root.textColor.g, root.textColor.b, 0.78)
-            onClicked: root.toggleNotificationsRequested()
-        }
-
-        Rectangle {
-            visible: root.hasUnreadNotifications
-            width: 6
-            height: 6
-            radius: 3
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.rightMargin: 1
-            anchors.topMargin: 1
-            color: root.accentColor
-            border.width: 1
-            border.color: "#050507"
-        }
     }
 
     // Keep sliders in sync without fighting user drags

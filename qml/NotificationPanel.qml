@@ -208,6 +208,7 @@ Item {
                                 height: 17
                                 visible: card.modelData.iconData === ""
                                 source: card.modelData.appIcon
+                                fallback: "notification-active-symbolic"
                                 color: card.modelData.unread ? root.accentColor : root.tint(0.82)
                             }
                         }

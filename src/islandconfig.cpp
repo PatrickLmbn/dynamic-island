@@ -57,11 +57,15 @@ void IslandConfig::reloadOwnConfig()
     const bool nextHud = group.readEntry("hudEnabled", true);
     const bool nextTimer = group.readEntry("timerEnabled", true);
     const bool nextAlerts = group.readEntry("systemAlertsEnabled", true);
+    const bool nextPrivacy = group.readEntry("privacyEnabled", true);
+    const bool nextWeather = group.readEntry("weatherEnabled", true);
+    const bool nextKdeConnect = group.readEntry("kdeConnectEnabled", true);
     const bool nextTray = group.readEntry("trayEnabled", true);
     const int nextTrayDirection = qBound(0, group.readEntry("trayDirection", 0), 2);
     const bool nextNotifs = group.readEntry("notificationsEnabled", true);
     const int nextNotifDirection = qBound(0, group.readEntry("notificationDirection", 0), 2);
     const bool nextDisablePopups = group.readEntry("disableNotificationPopups", false);
+    const QString nextPreferredScreen = group.readEntry("preferredScreen", QString()).trimmed();
 
     const bool appChanged = (m_colorMode != nextMode || m_customColor != nextColor
                              || m_customAccent != nextAccent || m_customTextColor != nextText
@@ -91,10 +95,17 @@ void IslandConfig::reloadOwnConfig()
     }
 
     const bool actChanged = (m_hudEnabled != nextHud || m_timerEnabled != nextTimer
-                             || m_systemAlertsEnabled != nextAlerts || m_trayEnabled != nextTray);
+                             || m_systemAlertsEnabled != nextAlerts
+                             || m_privacyEnabled != nextPrivacy
+                             || m_weatherEnabled != nextWeather
+                             || m_kdeConnectEnabled != nextKdeConnect
+                             || m_trayEnabled != nextTray);
     m_hudEnabled = nextHud;
     m_timerEnabled = nextTimer;
     m_systemAlertsEnabled = nextAlerts;
+    m_privacyEnabled = nextPrivacy;
+    m_weatherEnabled = nextWeather;
+    m_kdeConnectEnabled = nextKdeConnect;
     m_trayEnabled = nextTray;
 
     const bool directionChanged = (m_trayDirection != nextTrayDirection);
@@ -105,6 +116,8 @@ void IslandConfig::reloadOwnConfig()
     m_notificationDirection = nextNotifDirection;
     const bool popupsChanged = (m_disableNotificationPopups != nextDisablePopups);
     m_disableNotificationPopups = nextDisablePopups;
+    const bool prefScreenChanged = (m_preferredScreen != nextPreferredScreen);
+    m_preferredScreen = nextPreferredScreen;
     if (actChanged) {
         Q_EMIT activitiesChanged();
     }
@@ -119,6 +132,9 @@ void IslandConfig::reloadOwnConfig()
     }
     if (popupsChanged) {
         Q_EMIT notificationPopupsChanged();
+    }
+    if (prefScreenChanged) {
+        Q_EMIT preferredScreenChanged();
     }
 }
 
@@ -366,6 +382,36 @@ void IslandConfig::setSystemAlertsEnabled(bool enabled)
     Q_EMIT activitiesChanged();
 }
 
+void IslandConfig::setPrivacyEnabled(bool enabled)
+{
+    if (m_privacyEnabled == enabled) {
+        return;
+    }
+    m_privacyEnabled = enabled;
+    saveEntry("privacyEnabled", m_privacyEnabled);
+    Q_EMIT activitiesChanged();
+}
+
+void IslandConfig::setWeatherEnabled(bool enabled)
+{
+    if (m_weatherEnabled == enabled) {
+        return;
+    }
+    m_weatherEnabled = enabled;
+    saveEntry("weatherEnabled", m_weatherEnabled);
+    Q_EMIT activitiesChanged();
+}
+
+void IslandConfig::setKdeConnectEnabled(bool enabled)
+{
+    if (m_kdeConnectEnabled == enabled) {
+        return;
+    }
+    m_kdeConnectEnabled = enabled;
+    saveEntry("kdeConnectEnabled", m_kdeConnectEnabled);
+    Q_EMIT activitiesChanged();
+}
+
 void IslandConfig::setTrayEnabled(bool enabled)
 {
     if (m_trayEnabled == enabled) {
@@ -426,4 +472,15 @@ void IslandConfig::setDisableNotificationPopups(bool enabled)
     m_disableNotificationPopups = enabled;
     saveEntry("disableNotificationPopups", m_disableNotificationPopups);
     Q_EMIT notificationPopupsChanged();
+}
+
+void IslandConfig::setPreferredScreen(const QString &screenName)
+{
+    const QString trimmed = screenName.trimmed();
+    if (m_preferredScreen == trimmed) {
+        return;
+    }
+    m_preferredScreen = trimmed;
+    saveEntry("preferredScreen", m_preferredScreen);
+    Q_EMIT preferredScreenChanged();
 }

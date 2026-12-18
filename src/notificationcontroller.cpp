@@ -13,6 +13,7 @@
 #include <QDBusVariant>
 #include <QDBusVirtualObject>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -123,6 +124,107 @@ QString sanitizeBody(QString text)
     text.replace(QLatin1String("&#39;"), QLatin1String("'"));
     text.replace(QLatin1String("&nbsp;"), QLatin1String(" "));
     return text.trimmed();
+}
+
+QString readIconFromDesktopFile(const QString &filePath)
+{
+    QFile f(filePath);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return {};
+    }
+    bool inMain = false;
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            inMain = (line == QLatin1String("[Desktop Entry]"));
+            continue;
+        }
+        if (inMain && line.startsWith(QLatin1String("Icon="))) {
+            return line.mid(5).trimmed();
+        }
+    }
+    return {};
+}
+
+QString resolvePixmapFile(const QString &name)
+{
+    if (name.isEmpty()) {
+        return {};
+    }
+    if (name.startsWith(QLatin1Char('/')) && QFileInfo::exists(name)) {
+        return QUrl::fromLocalFile(name).toString();
+    }
+    const QStringList dirs = {
+        QStringLiteral("/usr/share/pixmaps"),
+        QStringLiteral("/usr/share/icons/hicolor/scalable/apps"),
+        QStringLiteral("/usr/share/icons/hicolor/128x128/apps"),
+        QStringLiteral("/usr/share/icons/hicolor/64x64/apps"),
+        QStringLiteral("/usr/share/icons/hicolor/48x48/apps"),
+        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            + QStringLiteral("/icons/hicolor/scalable/apps"),
+        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            + QStringLiteral("/icons/hicolor/48x48/apps"),
+    };
+    const QStringList exts = {QStringLiteral(".png"), QStringLiteral(".svg"), QStringLiteral(".xpm"), QString()};
+    for (const QString &d : dirs) {
+        for (const QString &ext : exts) {
+            const QString candidate = d + QLatin1Char('/') + name + ext;
+            if (QFileInfo::exists(candidate)) {
+                return QUrl::fromLocalFile(candidate).toString();
+            }
+        }
+    }
+    return {};
+}
+
+QString resolveDesktopIcon(const QString &desktopEntry, const QString &appName)
+{
+    static QHash<QString, QString> iconCache;
+    const QString cacheKey = desktopEntry.toLower() + QLatin1Char('|') + appName.toLower();
+    if (iconCache.contains(cacheKey)) {
+        return iconCache.value(cacheKey);
+    }
+
+    const QStringList appDirs = {
+        QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation),
+        QStringLiteral("/usr/share/applications"),
+        QStringLiteral("/usr/local/share/applications"),
+        QStringLiteral("/var/lib/flatpak/exports/share/applications"),
+        QDir::homePath() + QStringLiteral("/.local/share/flatpak/exports/share/applications"),
+    };
+
+    QStringList candidates;
+    if (!desktopEntry.isEmpty()) {
+        QString de = desktopEntry;
+        if (!de.endsWith(QLatin1String(".desktop"))) {
+            de += QStringLiteral(".desktop");
+        }
+        candidates.append(de);
+        candidates.append(de.toLower());
+    }
+    if (!appName.isEmpty()) {
+        QString slug = appName.toLower();
+        slug.replace(QLatin1Char(' '), QLatin1Char('-'));
+        candidates.append(slug + QStringLiteral(".desktop"));
+        QString compact = appName.toLower();
+        compact.remove(QLatin1Char(' '));
+        candidates.append(compact + QStringLiteral(".desktop"));
+    }
+
+    for (const QString &dirPath : appDirs) {
+        for (const QString &fileName : candidates) {
+            const QString full = dirPath + QLatin1Char('/') + fileName;
+            if (QFileInfo::exists(full)) {
+                const QString icon = readIconFromDesktopFile(full);
+                if (!icon.isEmpty()) {
+                    iconCache.insert(cacheKey, icon);
+                    return icon;
+                }
+            }
+        }
+    }
+    iconCache.insert(cacheKey, QString());
+    return {};
 }
 
 } // namespace
@@ -505,13 +607,18 @@ uint NotificationController::handleIncomingNotify(const QString &appName,
     if (iconData.isEmpty()) {
         const QVariant rawImg = hints.contains(QStringLiteral("image-data"))
             ? hints.value(QStringLiteral("image-data"))
-            : hints.value(QStringLiteral("icon_data"));
+            : (hints.contains(QStringLiteral("image_data"))
+                   ? hints.value(QStringLiteral("image_data"))
+                   : hints.value(QStringLiteral("icon_data")));
         if (rawImg.isValid()) {
             iconData = imageDataToUrl(rawImg);
         }
     }
     if (iconData.isEmpty()) {
-        const QString imgPath = unwrapVariant(hints.value(QStringLiteral("image-path"))).toString().trimmed();
+        const QString imgPath = unwrapVariant(
+            hints.contains(QStringLiteral("image-path"))
+                ? hints.value(QStringLiteral("image-path"))
+                : hints.value(QStringLiteral("image_path"))).toString().trimmed();
         if (imgPath.startsWith(QLatin1String("file://"))) {
             const QString local = QUrl(imgPath).toLocalFile();
             if (QFileInfo::exists(local)) {
@@ -519,11 +626,29 @@ uint NotificationController::handleIncomingNotify(const QString &appName,
             }
         } else if (imgPath.startsWith(QLatin1Char('/')) && QFileInfo::exists(imgPath)) {
             iconData = QUrl::fromLocalFile(imgPath).toString();
+        } else if (!imgPath.isEmpty() && iconName.isEmpty()) {
+            iconName = imgPath;
+        }
+    }
+    if (iconData.isEmpty() && iconName.isEmpty()) {
+        const QString resolved = resolveDesktopIcon(desktopEntry, cleanApp);
+        if (!resolved.isEmpty()) {
+            if (resolved.startsWith(QLatin1Char('/')) && QFileInfo::exists(resolved)) {
+                iconData = QUrl::fromLocalFile(resolved).toString();
+            } else {
+                iconName = resolved;
+            }
+        }
+    }
+    if (iconData.isEmpty() && !iconName.isEmpty()) {
+        const QString pix = resolvePixmapFile(iconName);
+        if (!pix.isEmpty()) {
+            iconData = pix;
         }
     }
     if (iconName.isEmpty()) {
         iconName = desktopEntry.isEmpty()
-            ? QStringLiteral("notifications-symbolic")
+            ? QStringLiteral("notification-active-symbolic")
             : desktopEntry;
     }
 

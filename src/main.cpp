@@ -14,15 +14,20 @@
 #include "audiomonitor.h"
 #include "bluetoothcontroller.h"
 #include "brightnessmonitor.h"
+#include "calendarcontroller.h"
+#include "clipboardcontroller.h"
 #include "fullscreencontroller.h"
 #include "islandconfig.h"
 #include "islandscreen.h"
 #include "jobprogresscontroller.h"
+#include "kdeconnectcontroller.h"
 #include "mpriscontroller.h"
 #include "networkcontroller.h"
 #include "notificationcontroller.h"
 #include "powercontroller.h"
+#include "privacymonitor.h"
 #include "sessioncontroller.h"
+#include "shelfcontroller.h"
 #include "statusnotifiercontroller.h"
 #include "systemmonitor.h"
 #include "volumemonitor.h"
@@ -41,13 +46,19 @@ int main(int argc, char *argv[])
     qmlRegisterType<AudioMonitor>("org.kde.dynamicisland", 1, 0, "AudioMonitor");
     qmlRegisterType<BluetoothController>("org.kde.dynamicisland", 1, 0, "BluetoothController");
     qmlRegisterType<BrightnessMonitor>("org.kde.dynamicisland", 1, 0, "BrightnessMonitor");
+    qmlRegisterType<CalendarController>("org.kde.dynamicisland", 1, 0, "CalendarController");
+    qmlRegisterType<ClipboardController>("org.kde.dynamicisland", 1, 0, "ClipboardController");
     qmlRegisterType<FullscreenController>("org.kde.dynamicisland", 1, 0, "FullscreenController");
+    qmlRegisterType<GlobalShortcutController>("org.kde.dynamicisland", 1, 0, "GlobalShortcutController");
     qmlRegisterType<JobProgressController>("org.kde.dynamicisland", 1, 0, "JobProgressController");
+    qmlRegisterType<KdeConnectController>("org.kde.dynamicisland", 1, 0, "KdeConnectController");
     qmlRegisterType<MprisController>("org.kde.dynamicisland", 1, 0, "MprisController");
     qmlRegisterType<NetworkController>("org.kde.dynamicisland", 1, 0, "NetworkController");
     qmlRegisterType<NotificationController>("org.kde.dynamicisland", 1, 0, "NotificationController");
     qmlRegisterType<PowerController>("org.kde.dynamicisland", 1, 0, "PowerController");
+    qmlRegisterType<PrivacyMonitor>("org.kde.dynamicisland", 1, 0, "PrivacyMonitor");
     qmlRegisterType<SessionController>("org.kde.dynamicisland", 1, 0, "SessionController");
+    qmlRegisterType<ShelfController>("org.kde.dynamicisland", 1, 0, "ShelfController");
     qmlRegisterType<StatusNotifierController>("org.kde.dynamicisland", 1, 0, "StatusNotifierController");
     qmlRegisterType<SystemMonitor>("org.kde.dynamicisland", 1, 0, "SystemMonitor");
     qmlRegisterType<VolumeMonitor>("org.kde.dynamicisland", 1, 0, "VolumeMonitor");

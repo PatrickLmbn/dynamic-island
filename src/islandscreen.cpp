@@ -3,8 +3,16 @@
 #include <LayerShellQt/Window>
 
 #include <QCursor>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVirtualObject>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QKeySequence>
+#ifdef HAVE_KF6_GLOBALACCEL
+#include <KGlobalAccel>
+#include <QAction>
+#endif
 #include <QProcess>
 #include <QQuickWindow>
 #include <QRegion>
@@ -179,14 +187,38 @@ void IslandScreen::scheduleScreenChange()
     QTimer::singleShot(1500, this, &IslandScreen::refresh);
 }
 
+void IslandScreen::setPreferredScreen(const QString &screenName)
+{
+    const QString trimmed = screenName.trimmed();
+    if (m_preferredScreen == trimmed) {
+        return;
+    }
+    m_preferredScreen = trimmed;
+    Q_EMIT preferredScreenChanged();
+    scheduleScreenChange();
+}
+
 void IslandScreen::refresh()
 {
     const QList<QScreen *> screens = QGuiApplication::screens();
-    const QString primaryName = kscreenPrimaryName();
+    QStringList names;
+    for (QScreen *screen : screens) {
+        if (screen && !screen->name().isEmpty()) {
+            names.append(screen->name());
+        }
+    }
+    if (m_availableScreens != names) {
+        m_availableScreens = names;
+        Q_EMIT availableScreensChanged();
+    }
+
+    const QString targetName = (!m_preferredScreen.isEmpty() && m_preferredScreen != QLatin1String("active"))
+        ? m_preferredScreen
+        : kscreenPrimaryName();
 
     QScreen *candidate = nullptr;
     for (QScreen *screen : screens) {
-        if (screen->name() == primaryName) {
+        if (screen->name() == targetName) {
             candidate = screen;
             break;
         }
@@ -212,4 +244,91 @@ QRect IslandScreen::availableGeometry() const
 {
     QScreen *screen = m_primary ? m_primary : QGuiApplication::primaryScreen();
     return screen ? screen->availableGeometry() : QRect();
+}
+
+namespace {
+class GlobalControlDBusHook : public QDBusVirtualObject
+{
+public:
+    explicit GlobalControlDBusHook(GlobalShortcutController *owner)
+        : QDBusVirtualObject(owner)
+        , m_owner(owner)
+    {
+    }
+
+    QString introspect(const QString &) const override
+    {
+        return QStringLiteral(
+            "<interface name=\"org.kde.DynamicIsland.Control\">\n"
+            "  <method name=\"toggle\"/>\n"
+            "  <method name=\"toggleCalendar\"/>\n"
+            "  <method name=\"toggleClipboard\"/>\n"
+            "  <method name=\"toggleShelf\"/>\n"
+            "</interface>\n");
+    }
+
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &connection) override
+    {
+        if (message.type() != QDBusMessage::MethodCallMessage
+            || message.interface() != QLatin1String("org.kde.DynamicIsland.Control")) {
+            return false;
+        }
+        const QString m = message.member();
+        if (m == QLatin1String("toggle")) {
+            Q_EMIT m_owner->toggleIslandRequested();
+        } else if (m == QLatin1String("toggleCalendar")) {
+            Q_EMIT m_owner->toggleCalendarRequested();
+        } else if (m == QLatin1String("toggleClipboard")) {
+            Q_EMIT m_owner->toggleClipboardRequested();
+        } else if (m == QLatin1String("toggleShelf")) {
+            Q_EMIT m_owner->toggleShelfRequested();
+        } else {
+            return false;
+        }
+        connection.send(message.createReply());
+        return true;
+    }
+
+private:
+    GlobalShortcutController *m_owner = nullptr;
+};
+} // namespace
+
+GlobalShortcutController::GlobalShortcutController(QObject *parent)
+    : QObject(parent)
+{
+    auto bus = QDBusConnection::sessionBus();
+    bus.registerService(QStringLiteral("org.kde.DynamicIsland"));
+    auto *hook = new GlobalControlDBusHook(this);
+    m_dbusHook = hook;
+    bus.registerVirtualObject(QStringLiteral("/Control"), hook, QDBusConnection::SingleNode);
+
+#ifdef HAVE_KF6_GLOBALACCEL
+    auto registerAction = [this](const QString &name, const QString &text,
+                                 const QKeySequence &shortcut, auto signalFn) {
+        auto *action = new QAction(text, this);
+        action->setObjectName(name);
+        action->setProperty("componentName", QStringLiteral("dynamic-island"));
+        action->setProperty("componentDisplayName", QStringLiteral("Dynamic Island"));
+        KGlobalAccel::setGlobalShortcut(action, shortcut);
+        connect(action, &QAction::triggered, this, signalFn);
+    };
+    registerAction(QStringLiteral("toggle-island"), tr("Toggle Dynamic Island"),
+                   QKeySequence(Qt::META | Qt::Key_I),
+                   &GlobalShortcutController::toggleIslandRequested);
+    registerAction(QStringLiteral("toggle-calendar"), tr("Toggle Dynamic Island Calendar"),
+                   QKeySequence(),
+                   &GlobalShortcutController::toggleCalendarRequested);
+    registerAction(QStringLiteral("toggle-clipboard"), tr("Toggle Dynamic Island Clipboard"),
+                   QKeySequence(),
+                   &GlobalShortcutController::toggleClipboardRequested);
+    registerAction(QStringLiteral("toggle-shelf"), tr("Toggle Dynamic Island File Shelf"),
+                   QKeySequence(),
+                   &GlobalShortcutController::toggleShelfRequested);
+#endif
+}
+
+GlobalShortcutController::~GlobalShortcutController()
+{
+    QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/Control"));
 }

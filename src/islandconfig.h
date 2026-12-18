@@ -29,6 +29,9 @@ class IslandConfig : public QObject
     Q_PROPERTY(bool hudEnabled READ hudEnabled WRITE setHudEnabled NOTIFY activitiesChanged)
     Q_PROPERTY(bool timerEnabled READ timerEnabled WRITE setTimerEnabled NOTIFY activitiesChanged)
     Q_PROPERTY(bool systemAlertsEnabled READ systemAlertsEnabled WRITE setSystemAlertsEnabled NOTIFY activitiesChanged)
+    Q_PROPERTY(bool privacyEnabled READ privacyEnabled WRITE setPrivacyEnabled NOTIFY activitiesChanged)
+    Q_PROPERTY(bool weatherEnabled READ weatherEnabled WRITE setWeatherEnabled NOTIFY activitiesChanged)
+    Q_PROPERTY(bool kdeConnectEnabled READ kdeConnectEnabled WRITE setKdeConnectEnabled NOTIFY activitiesChanged)
     Q_PROPERTY(bool trayEnabled READ trayEnabled WRITE setTrayEnabled NOTIFY activitiesChanged)
     Q_PROPERTY(int trayDirection READ trayDirection WRITE setTrayDirection
                NOTIFY trayDirectionChanged)
@@ -38,6 +41,8 @@ class IslandConfig : public QObject
                NOTIFY notificationDirectionChanged)
     Q_PROPERTY(bool disableNotificationPopups READ disableNotificationPopups
                WRITE setDisableNotificationPopups NOTIFY notificationPopupsChanged)
+    Q_PROPERTY(QString preferredScreen READ preferredScreen WRITE setPreferredScreen
+               NOTIFY preferredScreenChanged)
 
 public:
     explicit IslandConfig(QObject *parent = nullptr);
@@ -57,11 +62,15 @@ public:
     bool hudEnabled() const { return m_hudEnabled; }
     bool timerEnabled() const { return m_timerEnabled; }
     bool systemAlertsEnabled() const { return m_systemAlertsEnabled; }
+    bool privacyEnabled() const { return m_privacyEnabled; }
+    bool weatherEnabled() const { return m_weatherEnabled; }
+    bool kdeConnectEnabled() const { return m_kdeConnectEnabled; }
     bool trayEnabled() const { return m_trayEnabled; }
     int trayDirection() const { return m_trayDirection; }
     bool notificationsEnabled() const { return m_notificationsEnabled; }
     int notificationDirection() const { return m_notificationDirection; }
     bool disableNotificationPopups() const { return m_disableNotificationPopups; }
+    QString preferredScreen() const { return m_preferredScreen; }
 
     void setColorMode(int mode);
     void setCustomColor(const QColor &color);
@@ -75,11 +84,15 @@ public:
     void setHudEnabled(bool enabled);
     void setTimerEnabled(bool enabled);
     void setSystemAlertsEnabled(bool enabled);
+    void setPrivacyEnabled(bool enabled);
+    void setWeatherEnabled(bool enabled);
+    void setKdeConnectEnabled(bool enabled);
     void setTrayEnabled(bool enabled);
     void setTrayDirection(int direction);
     void setNotificationsEnabled(bool enabled);
     void setNotificationDirection(int direction);
     void setDisableNotificationPopups(bool enabled);
+    void setPreferredScreen(const QString &screenName);
 
     Q_INVOKABLE bool setCustomColorHex(const QString &hex);
     Q_INVOKABLE bool setCustomAccentHex(const QString &hex);
@@ -97,6 +110,7 @@ Q_SIGNALS:
     void notificationsConfigChanged();
     void notificationDirectionChanged();
     void notificationPopupsChanged();
+    void preferredScreenChanged();
 
 private:
     void reloadOwnConfig();
@@ -119,11 +133,15 @@ private:
     bool m_hudEnabled = true;
     bool m_timerEnabled = true;
     bool m_systemAlertsEnabled = true;
+    bool m_privacyEnabled = true;
+    bool m_weatherEnabled = true;
+    bool m_kdeConnectEnabled = true;
     bool m_trayEnabled = true;
     int m_trayDirection = 0;
     bool m_notificationsEnabled = true;
     int m_notificationDirection = 0;
     bool m_disableNotificationPopups = false;
+    QString m_preferredScreen;
 
     KConfigWatcher::Ptr m_plasmaWatcher;
     KConfigWatcher::Ptr m_selfWatcher;

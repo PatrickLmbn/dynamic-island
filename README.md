@@ -37,28 +37,32 @@ display, and starts automatically at login.
   - The album cover spins faster while playing, slower while paused.
   - Transport buttons and the volume row are centred next to the artwork.
 - **Live Activities (toggleable in Settings → Activities)** — temporary
-  Volume/Brightness HUD bar, Quick Timer countdown (`1m`–`25m`), and
-  Battery/Charger/Bluetooth status pills.
-- **System tray (Settings → Tray)** — five category buttons dock to the
-  **below**, **left** or **right** side of the island (below is a horizontal
-  bar; left/right are vertical strips top-aligned with the island). Each button
-  opens its full settings panel with the same springy scale/fade animation as
-  the island itself. In the below dock the panel stays centred under the
-  island; in the left/right docks every panel lines up with the volume (top)
-  button:
-  - **Audio Volume** — Devices / Applications tabs: output and input devices
-    with default markers, mute buttons and volume sliders, per-app playback
-    streams, and "Raise maximum volume".
-  - **Bluetooth** — enable toggle, Connected and Available device lists with
-    battery, type, Connect and Disconnect.
-  - **Networks** — Wi‑Fi toggle, search, connected network with interface and
-    live ↓/↑ rates plus Disconnect, and nearby networks to connect to.
-  - **Power & Battery** — Power Profile slider (Saver/Balanced/Performance),
-    battery bar and state, battery health/threshold hint, Bluetooth battery,
-    manual sleep blocking and the list of sleep inhibitors with Unblock.
-  - **Status and Notifications** — Do Not Disturb plus the same StatusNotifier
-    icon grid as Plasma's tray, including tray pixmaps.
-  The header gear in each section opens its KDE System Settings module.
+  Volume/Brightness HUD bar, **Timer / Pomodoro / Stopwatch** with chime,
+  Battery/Charger/Bluetooth status pills, **PipeWire Mic / Camera / Screen
+  Recording** privacy indicators (with app names & live `REC` timer), **KDE
+  Connect** phone battery & Ring / Send Clipboard pill, and native **KIO Copy
+  Progress** (`org.kde.kuiserver`) with live MB/s speed, Pause/Resume, and
+  Cancel right on the copy pill.
+- **Power-User Popovers** —
+  - **Calendar** — click the date on the collapsed pill or the toolbar icon for
+    a floating month calendar with live weather pill, local `.ics` events, and
+    Date & Time settings.
+  - **Clipboard History** — real-time Wayland clipboard history (`wl-paste` /
+    `wl-copy`) with persistence, search, 1-click copy, and clear.
+  - **File Shelf ("Notch Drop Zone")** — drag files onto the notch to park them
+    while switching windows or virtual desktops, then drag them right back out.
+- **Plasma-style System Tray (Settings → Tray)** — docks **below**, **left**,
+  or **right** of the island with visible built-in controls (**Audio**,
+  **Bluetooth**, **Wi‑Fi**, **Power**), live **StatusNotifier** app icons with
+  full left/middle/right-click (`com.canonical.dbusmenu` native menus) and
+  scroll support, a hidden-icons expander arrow, and a Plasma-style **Entries**
+  configurator (`Auto` / `Shown` / `Hidden` / `Off` + `Always show all`).
+- **Ergonomics & Multi-Monitor** — per-monitor fullscreen hiding (fullscreen
+  videos on a secondary display won't hide the island on your main screen),
+  **Display / Monitor Picker** in Settings (`Primary`, `Active`, or any
+  monitor), and global keyboard shortcut **`Meta+I`** via `KGlobalAccel` (plus
+  customizable Calendar / Clipboard / Shelf shortcuts in System Settings →
+  Shortcuts → Dynamic Island).
 - **Volume** — shown under the transport controls; controls the default
   PipeWire/PulseAudio sink with mute toggle.
 - **Settings & session** — the gear button opens inline settings (`Gap & Look`,

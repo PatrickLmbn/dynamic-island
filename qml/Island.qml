@@ -26,6 +26,8 @@ Window {
     property int traySection: -1
     property bool notificationPanelOpen: false
     property bool calendarPanelOpen: false
+    property bool clipboardPanelOpen: false
+    property bool shelfPanelOpen: false
     property bool fullscreenPeek: false
     property int peekHoverToken: 0
     readonly property bool fullscreenHidden: fullscreen.active && !fullscreenPeek
@@ -77,7 +79,7 @@ Window {
     }
     LayerShell.Window.onExclusionZoneChanged: win.requestUpdate()
     LayerShell.Window.screen: screenInfo.primaryScreen
-    LayerShell.Window.wantsToBeOnActiveScreen: false
+    LayerShell.Window.wantsToBeOnActiveScreen: config.preferredScreen === "active"
     LayerShell.Window.keyboardInteractivity: (win.expanded && expandedView.needsKeyboard)
         ? LayerShell.Window.KeyboardInteractivityOnDemand
         : LayerShell.Window.KeyboardInteractivityNone
@@ -128,7 +130,10 @@ Window {
             }
         }
     }
-    IslandScreen { id: screenInfo }
+    IslandScreen {
+        id: screenInfo
+        preferredScreen: config.preferredScreen
+    }
     FullscreenController {
         id: fullscreen
         screenName: screenInfo.primaryScreen ? screenInfo.primaryScreen.name : ""
@@ -140,6 +145,57 @@ Window {
     PowerController { id: power }
     NotificationController { id: notifications }
     JobProgressController { id: copyJob }
+    CalendarController { id: calendarData }
+    ClipboardController { id: clipboard }
+    ShelfController { id: shelf }
+    GlobalShortcutController {
+        id: globalShortcut
+        onToggleIslandRequested: win.expanded = !win.expanded
+        onToggleCalendarRequested: {
+            if (win.expanded && win.calendarPanelOpen) {
+                win.calendarPanelOpen = false;
+                win.expanded = false;
+            } else {
+                win.expanded = true;
+                win.calendarPanelOpen = true;
+            }
+        }
+        onToggleClipboardRequested: {
+            if (win.expanded && win.clipboardPanelOpen) {
+                win.clipboardPanelOpen = false;
+                win.expanded = false;
+            } else {
+                win.expanded = true;
+                win.clipboardPanelOpen = true;
+            }
+        }
+        onToggleShelfRequested: {
+            if (win.expanded && win.shelfPanelOpen) {
+                win.shelfPanelOpen = false;
+                win.expanded = false;
+            } else {
+                win.expanded = true;
+                win.shelfPanelOpen = true;
+            }
+        }
+    }
+    PrivacyMonitor {
+        id: privacyMonitor
+        enabled: config.privacyEnabled
+    }
+    KdeConnectController {
+        id: kdeConnect
+        onPhoneAlert: (icon, text, accentHex) => {
+            if (config.kdeConnectEnabled && config.systemAlertsEnabled) {
+                win.alertIcon = icon;
+                win.alertText = text;
+                win.alertAccent = accentHex;
+                win.alertActive = true;
+                alertTimer.restart();
+                win.updateInputMask();
+            }
+        }
+    }
 
     // While a copy job runs and plasmashell still owns org.kde.kuiserver, let
     // Plasma draw its job notification for pause/resume/cancel controls. Once
@@ -152,24 +208,58 @@ Window {
     AudioController { id: audio }
     StatusNotifierController { id: statusNotifier }
 
-    // ---------- Quick Timer model ----------
+    // ---------- Quick Timer / Pomodoro / Stopwatch model ----------
     QtObject {
         id: quickTimer
+        property int mode: 0              // 0 = Timer, 1 = Pomodoro, 2 = Stopwatch
         property int totalSeconds: 300
         property int remainingSeconds: 300
+        property int elapsedSeconds: 0
+        property bool pomodoroBreak: false
+        property int pomodoroCount: 1
         property bool running: false
+
+        readonly property int displaySeconds: mode === 2 ? elapsedSeconds : remainingSeconds
         readonly property string formatted: {
-            const m = Math.floor(remainingSeconds / 60);
-            const s = remainingSeconds % 60;
+            const m = Math.floor(displaySeconds / 60);
+            const s = displaySeconds % 60;
             return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);
         }
+        readonly property string statusLabel: {
+            if (mode === 1) {
+                return pomodoroBreak ? qsTr("Break") : qsTr("Work #%1").arg(pomodoroCount);
+            }
+            if (mode === 2) {
+                return running ? qsTr("Running") : (elapsedSeconds > 0 ? qsTr("Paused") : qsTr("Ready"));
+            }
+            return running ? qsTr("Running") : (remainingSeconds > 0 ? qsTr("Paused") : qsTr("Ready"));
+        }
 
+        function setMode(nextMode) {
+            if (mode === nextMode) return;
+            running = false;
+            mode = nextMode;
+            if (mode === 1) {
+                pomodoroBreak = false;
+                totalSeconds = 1500;
+                remainingSeconds = 1500;
+            } else if (mode === 2) {
+                elapsedSeconds = 0;
+            } else {
+                totalSeconds = 300;
+                remainingSeconds = 300;
+            }
+        }
         function setMinutes(mins) {
             running = false;
+            if (mode === 2) {
+                mode = 0;
+            }
             totalSeconds = Math.max(60, mins * 60);
             remainingSeconds = totalSeconds;
         }
         function adjustSeconds(delta) {
+            if (mode === 2) return;
             const next = Math.max(0, Math.min(5400, remainingSeconds + delta));
             remainingSeconds = next;
             if (!running) {
@@ -177,14 +267,22 @@ Window {
             }
         }
         function toggle() {
-            if (remainingSeconds <= 0) {
+            if (mode !== 2 && remainingSeconds <= 0) {
                 remainingSeconds = totalSeconds;
             }
             running = !running;
         }
         function reset() {
             running = false;
-            remainingSeconds = totalSeconds;
+            if (mode === 2) {
+                elapsedSeconds = 0;
+            } else if (mode === 1) {
+                pomodoroBreak = false;
+                totalSeconds = 1500;
+                remainingSeconds = 1500;
+            } else {
+                remainingSeconds = totalSeconds;
+            }
         }
     }
 
@@ -193,11 +291,30 @@ Window {
         running: quickTimer.running && config.timerEnabled
         repeat: true
         onTriggered: {
+            if (quickTimer.mode === 2) {
+                quickTimer.elapsedSeconds += 1;
+                return;
+            }
             if (quickTimer.remainingSeconds > 1) {
                 quickTimer.remainingSeconds -= 1;
+            } else if (quickTimer.mode === 1) {
+                session.playTimerChime();
+                if (!quickTimer.pomodoroBreak) {
+                    quickTimer.pomodoroBreak = true;
+                    quickTimer.totalSeconds = 300;
+                    quickTimer.remainingSeconds = 300;
+                    systemMonitor.sendNotification(qsTr("Pomodoro Work Done"), qsTr("Time for a 5-minute break!"));
+                } else {
+                    quickTimer.pomodoroBreak = false;
+                    quickTimer.pomodoroCount += 1;
+                    quickTimer.totalSeconds = 1500;
+                    quickTimer.remainingSeconds = 1500;
+                    systemMonitor.sendNotification(qsTr("Break Finished"), qsTr("Starting Pomodoro #%1.").arg(quickTimer.pomodoroCount));
+                }
             } else {
                 quickTimer.remainingSeconds = 0;
                 quickTimer.running = false;
+                session.playTimerChime();
                 systemMonitor.sendNotification(qsTr("Timer Finished"), qsTr("Your Dynamic Island countdown ended."));
                 if (config.systemAlertsEnabled) {
                     win.alertIcon = "chronometer";
@@ -401,12 +518,38 @@ Window {
         screenInfo.setInputMask(calendarWindow, mx, my, maskWidth, maskHeight);
     }
 
+    function updateClipboardMask() {
+        if (!clipboardWindow.visible) {
+            screenInfo.setInputMask(clipboardWindow, 0, 0, 1, 1);
+            return;
+        }
+        const mx = Math.round(Math.max(0, clipboardWindow.panelX - 4));
+        const my = Math.round(Math.max(0, clipboardWindow.panelY - 4));
+        const maskWidth = Math.min(clipboardPanel.width + 8, clipboardWindow.width - mx);
+        const maskHeight = Math.min(clipboardPanel.height + 8, clipboardWindow.height - my);
+        screenInfo.setInputMask(clipboardWindow, mx, my, maskWidth, maskHeight);
+    }
+
+    function updateShelfMask() {
+        if (!shelfWindow.visible) {
+            screenInfo.setInputMask(shelfWindow, 0, 0, 1, 1);
+            return;
+        }
+        const mx = Math.round(Math.max(0, shelfWindow.panelX - 4));
+        const my = Math.round(Math.max(0, shelfWindow.panelY - 4));
+        const maskWidth = Math.min(shelfPanel.width + 8, shelfWindow.width - mx);
+        const maskHeight = Math.min(shelfPanel.height + 8, shelfWindow.height - my);
+        screenInfo.setInputMask(shelfWindow, mx, my, maskWidth, maskHeight);
+    }
+
     Component.onCompleted: {
         updateInputMask();
         updateTrayMask();
         updateNotificationMask();
         updateTrayMenuMask();
         updateCalendarMask();
+        updateClipboardMask();
+        updateShelfMask();
     }
     onExpandedChanged: {
         if (expanded) {
@@ -423,6 +566,8 @@ Window {
             traySection = -1;
             trayHovered = false;
             calendarPanelOpen = false;
+            clipboardPanelOpen = false;
+            shelfPanelOpen = false;
             statusNotifier.closeContextMenu();
             if (notificationPanelOpen) {
                 notificationPanelOpen = false;
@@ -438,6 +583,8 @@ Window {
         updateNotificationMask();
         updateTrayMenuMask();
         updateCalendarMask();
+        updateClipboardMask();
+        updateShelfMask();
     }
 
     onTraySectionChanged: {
@@ -445,6 +592,8 @@ Window {
         if (traySection >= 0) {
             notificationPanelOpen = false;
             calendarPanelOpen = false;
+            clipboardPanelOpen = false;
+            shelfPanelOpen = false;
             audio.refresh();
             if (traySection === 2) {
                 network.rescan();
@@ -461,6 +610,8 @@ Window {
         if (notificationPanelOpen) {
             traySection = -1;
             calendarPanelOpen = false;
+            clipboardPanelOpen = false;
+            shelfPanelOpen = false;
         } else if (expanded) {
             notifications.markAllRead();
         }
@@ -472,11 +623,39 @@ Window {
         if (calendarPanelOpen) {
             traySection = -1;
             notificationPanelOpen = false;
+            clipboardPanelOpen = false;
+            shelfPanelOpen = false;
             statusNotifier.closeContextMenu();
             calendarPanel.refreshToday(true);
+            calendarData.refreshEvents();
         }
         updateHoverCollapse();
         updateCalendarMask();
+    }
+
+    onClipboardPanelOpenChanged: {
+        if (clipboardPanelOpen) {
+            traySection = -1;
+            notificationPanelOpen = false;
+            calendarPanelOpen = false;
+            shelfPanelOpen = false;
+            statusNotifier.closeContextMenu();
+            clipboard.refresh();
+        }
+        updateHoverCollapse();
+        updateClipboardMask();
+    }
+
+    onShelfPanelOpenChanged: {
+        if (shelfPanelOpen) {
+            traySection = -1;
+            notificationPanelOpen = false;
+            calendarPanelOpen = false;
+            clipboardPanelOpen = false;
+            statusNotifier.closeContextMenu();
+        }
+        updateHoverCollapse();
+        updateShelfMask();
     }
 
     Connections {
@@ -583,7 +762,8 @@ Window {
             return;
         }
         if (win.traySection >= 0 || win.trayHovered || win.notificationPanelOpen
-            || win.calendarPanelOpen || statusNotifier.contextMenuOpen
+            || win.calendarPanelOpen || win.clipboardPanelOpen || win.shelfPanelOpen
+            || statusNotifier.contextMenuOpen
             || shellHover.hovered || expandedView.interacting) {
             hoverCollapseTimer.stop();
         } else {
@@ -606,7 +786,8 @@ Window {
         onTriggered: {
             if (win.expanded && config.hoverToOpen && win.traySection < 0
                 && !win.trayHovered && !win.notificationPanelOpen
-                && !win.calendarPanelOpen && !statusNotifier.contextMenuOpen
+                && !win.calendarPanelOpen && !win.clipboardPanelOpen && !win.shelfPanelOpen
+                && !statusNotifier.contextMenuOpen
                 && !shellHover.hovered && !expandedView.interacting) {
                 win.expanded = false;
             }
@@ -830,6 +1011,25 @@ Window {
             enabled: win.expanded
         }
 
+        // Notch Drop Zone: dragging files onto the notch opens the File Shelf
+        DropArea {
+            anchors.fill: parent
+            onEntered: drag => {
+                if (drag.hasUrls) {
+                    win.expanded = true;
+                    win.shelfPanelOpen = true;
+                }
+            }
+            onDropped: drop => {
+                if (drop.hasUrls) {
+                    shelf.addUrls(drop.urls);
+                    win.expanded = true;
+                    win.shelfPanelOpen = true;
+                    drop.acceptProposedAction();
+                }
+            }
+        }
+
         CollapsedPill {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 0
@@ -856,6 +1056,11 @@ Window {
             alertAccent: win.alertAccent
             timerActive: config.timerEnabled && quickTimer.running
             timerText: quickTimer.formatted
+            micActive: privacyMonitor.micActive
+            cameraActive: privacyMonitor.cameraActive
+            recordingActive: privacyMonitor.recordingActive
+            recordingDuration: privacyMonitor.recordingDuration
+            privacySummary: privacyMonitor.summaryText
             onHovered: {
                 win.pointerHovering = true;
                 if (fullscreen.active) {
@@ -876,6 +1081,10 @@ Window {
                 }
             }
             onClicked: win.expanded = true
+            onDateClicked: {
+                win.expanded = true;
+                win.calendarPanelOpen = true;
+            }
             onPlayPauseClicked: mpris.playPause()
             onVolumeDelta: delta => volumeMonitor.setVolume(volumeMonitor.volume + delta)
         }
@@ -896,17 +1105,25 @@ Window {
             session: session
             config: config
             timerModel: quickTimer
+            privacy: privacyMonitor
+            kdeConnect: kdeConnect
+            screenInfo: screenInfo
             textColor: win.textColor
             accentColor: win.accentColor
             notificationCount: notifications.items.length
             hasUnreadNotifications: notifications.hasUnread
             notificationPanelOpen: win.notificationPanelOpen
             calendarPanelOpen: win.calendarPanelOpen
+            clipboardPanelOpen: win.clipboardPanelOpen
+            shelfPanelOpen: win.shelfPanelOpen
+            shelfCount: shelf.count
             onInteractingChanged: win.updateHoverCollapse()
             onSessionActionTriggered: win.expanded = false
             onCollapseRequested: win.expanded = false
             onToggleNotificationsRequested: win.notificationPanelOpen = !win.notificationPanelOpen
             onToggleCalendarRequested: win.calendarPanelOpen = !win.calendarPanelOpen
+            onToggleClipboardRequested: win.clipboardPanelOpen = !win.clipboardPanelOpen
+            onToggleShelfRequested: win.shelfPanelOpen = !win.shelfPanelOpen
         }
     }
 
@@ -1446,6 +1663,8 @@ Window {
         CalendarPanel {
             id: calendarPanel
             objectName: "calendarPanel"
+            calendarData: calendarData
+            showWeather: config.weatherEnabled
             x: calendarWindow.panelX
             y: calendarWindow.panelY - 12 * (1.0 - calendarWindow.reveal)
             opacity: Math.max(0.0, Math.min(1.0, calendarWindow.reveal))
@@ -1464,6 +1683,136 @@ Window {
         }
 
         Component.onCompleted: win.updateCalendarMask()
+    }
+
+    // ---------- floating clipboard history popover ----------
+    Window {
+        id: clipboardWindow
+        objectName: "clipboardWindow"
+
+        readonly property real screenWidth: screenInfo.geometry.width
+        readonly property real panelX: Math.round(
+            Math.max(10, Math.min(screenWidth - clipboardPanel.width - 10,
+                                  (screenWidth - clipboardPanel.width) / 2)))
+        readonly property real panelY: (config.trayEnabled && config.trayDirection === 0)
+            ? Math.round(trayBar.y + trayBar.height + 8)
+            : Math.round(win.expandedHeight + 10)
+
+        property real reveal: 0.0
+        Behavior on reveal {
+            NumberAnimation {
+                duration: 300
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.55
+            }
+        }
+
+        visible: win.expanded && win.clipboardPanelOpen
+                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
+        width: Math.max(1, screenInfo.geometry.width)
+        height: Math.min(screenInfo.geometry.height, 720)
+        color: "transparent"
+        flags: Qt.FramelessWindowHint
+
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.screen: screenInfo.primaryScreen
+        LayerShell.Window.wantsToBeOnActiveScreen: config.preferredScreen === "active"
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        LayerShell.Window.scope: "dynamic-island-clipboard"
+
+        onVisibleChanged: {
+            reveal = visible ? 1.0 : 0.0;
+            win.updateClipboardMask();
+        }
+        onPanelXChanged: win.updateClipboardMask()
+        onPanelYChanged: win.updateClipboardMask()
+        onWidthChanged: win.updateClipboardMask()
+        onHeightChanged: win.updateClipboardMask()
+
+        ClipboardPanel {
+            id: clipboardPanel
+            objectName: "clipboardPanel"
+            clipboard: clipboard
+            x: clipboardWindow.panelX
+            y: clipboardWindow.panelY - 12 * (1.0 - clipboardWindow.reveal)
+            opacity: Math.max(0.0, Math.min(1.0, clipboardWindow.reveal))
+            scale: 0.90 + 0.10 * clipboardWindow.reveal
+            transformOrigin: Item.Top
+            textColor: win.textColor
+            accentColor: win.accentColor
+            surfaceColor: win.surfaceColor
+            onHeightChanged: win.updateClipboardMask()
+            onCloseRequested: win.clipboardPanelOpen = false
+        }
+
+        Component.onCompleted: win.updateClipboardMask()
+    }
+
+    // ---------- floating file shelf ("Notch Drop Zone") popover ----------
+    Window {
+        id: shelfWindow
+        objectName: "shelfWindow"
+
+        readonly property real screenWidth: screenInfo.geometry.width
+        readonly property real panelX: Math.round(
+            Math.max(10, Math.min(screenWidth - shelfPanel.width - 10,
+                                  (screenWidth - shelfPanel.width) / 2)))
+        readonly property real panelY: (config.trayEnabled && config.trayDirection === 0)
+            ? Math.round(trayBar.y + trayBar.height + 8)
+            : Math.round(win.expandedHeight + 10)
+
+        property real reveal: 0.0
+        Behavior on reveal {
+            NumberAnimation {
+                duration: 300
+                easing.type: Easing.OutBack
+                easing.overshoot: 0.55
+            }
+        }
+
+        visible: win.expanded && win.shelfPanelOpen
+                 && !screenInfo.windowsSuspended && !win.fullscreenHidden
+        width: Math.max(1, screenInfo.geometry.width)
+        height: Math.min(screenInfo.geometry.height, 720)
+        color: "transparent"
+        flags: Qt.FramelessWindowHint
+
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: -1
+        LayerShell.Window.screen: screenInfo.primaryScreen
+        LayerShell.Window.wantsToBeOnActiveScreen: config.preferredScreen === "active"
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityOnDemand
+        LayerShell.Window.scope: "dynamic-island-shelf"
+
+        onVisibleChanged: {
+            reveal = visible ? 1.0 : 0.0;
+            win.updateShelfMask();
+        }
+        onPanelXChanged: win.updateShelfMask()
+        onPanelYChanged: win.updateShelfMask()
+        onWidthChanged: win.updateShelfMask()
+        onHeightChanged: win.updateShelfMask()
+
+        ShelfPanel {
+            id: shelfPanel
+            objectName: "shelfPanel"
+            shelf: shelf
+            x: shelfWindow.panelX
+            y: shelfWindow.panelY - 12 * (1.0 - shelfWindow.reveal)
+            opacity: Math.max(0.0, Math.min(1.0, shelfWindow.reveal))
+            scale: 0.90 + 0.10 * shelfWindow.reveal
+            transformOrigin: Item.Top
+            textColor: win.textColor
+            accentColor: win.accentColor
+            surfaceColor: win.surfaceColor
+            onHeightChanged: win.updateShelfMask()
+            onCloseRequested: win.shelfPanelOpen = false
+        }
+
+        Component.onCompleted: win.updateShelfMask()
     }
 
     // Clicking anywhere outside the island dismisses it.
@@ -1519,6 +1868,10 @@ Window {
         onActivated: {
             if (statusNotifier.contextMenuOpen) {
                 statusNotifier.closeContextMenu();
+            } else if (win.clipboardPanelOpen) {
+                win.clipboardPanelOpen = false;
+            } else if (win.shelfPanelOpen) {
+                win.shelfPanelOpen = false;
             } else if (win.calendarPanelOpen) {
                 win.calendarPanelOpen = false;
             } else if (win.notificationPanelOpen) {

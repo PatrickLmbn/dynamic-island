@@ -37,6 +37,7 @@ Item {
         anchors.centerIn: parent
         width: Math.round(root.size * (root.primary ? 0.55 : 0.5))
         height: width
+        isMask: true
         source: root.source
         color: root.primary
                ? root.accentColor

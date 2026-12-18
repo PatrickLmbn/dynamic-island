@@ -1,0 +1,46 @@
+# Maintainer: PatrickLmbn
+pkgname=dynamic-island-kde-git
+pkgver=r1.0
+pkgrel=1
+pkgdesc="Standalone floating Dynamic Island for KDE Plasma 6 on Wayland"
+arch=('x86_64' 'aarch64')
+url="https://github.com/PatrickLmbn/dynamic-island"
+license=('GPL-3.0-or-later')
+depends=(
+    'qt6-base'
+    'qt6-declarative'
+    'kconfig'
+    'kglobalaccel'
+    'layer-shell-qt'
+    'kirigami'
+    'pipewire-pulse'
+    'wireplumber'
+)
+optdepends=(
+    'wl-clipboard: real-time Wayland clipboard history popover'
+    'networkmanager: Wi-Fi controls in the system tray'
+    'bluez-utils: Bluetooth controls in the system tray'
+    'kdeconnect: paired phone battery & Ring / Send Clipboard actions'
+    'curl: live weather pill in the Calendar popover'
+)
+makedepends=('cmake' 'gcc' 'extra-cmake-modules' 'git')
+source=("git+https://github.com/PatrickLmbn/dynamic-island.git")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$srcdir/dynamic-island"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+    cmake -S "$srcdir/dynamic-island" -B "$srcdir/build" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build "$srcdir/build" -j"$(nproc)"
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+    install -Dm644 "$srcdir/dynamic-island/packaging/polkit/50-dynamic-island-wifi-scan.rules" \
+        "$pkgdir/usr/share/polkit-1/rules.d/50-dynamic-island-wifi-scan.rules"
+}

@@ -8,6 +8,8 @@ import org.kde.kirigami as Kirigami
 Item {
     id: root
 
+    required property var calendarData
+    property bool showWeather: true
     property color textColor: "#f5f5f7"
     property color accentColor: Kirigami.Theme.highlightColor
     property color surfaceColor: "#050507"
@@ -120,16 +122,22 @@ Item {
                 inMonth: inMonth,
                 isWeekend: (col === 0 || col === 6),
                 isToday: (y === todayYear && m === todayMonth && d === todayDay),
-                isSelected: (y === selectedYear && m === selectedMonth && d === selectedDay)
+                isSelected: (y === selectedYear && m === selectedMonth && d === selectedDay),
+                hasEvent: root.calendarData ? root.calendarData.hasEventsOnDate(y, m + 1, d) : false
             });
         }
         return cells;
     }
 
+    readonly property var selectedEvents: {
+        if (!root.calendarData) return [];
+        return root.calendarData.eventsForDate(selectedYear, selectedMonth + 1, selectedDay);
+    }
+
     readonly property int gridRows: dayCells.length / 7
 
     width: 316
-    height: 122 + gridRows * 34
+    height: 122 + gridRows * 34 + (selectedEvents.length > 0 ? Math.min(68, selectedEvents.length * 22 + 10) : 0)
 
     // Keep "today" accurate if the system stays running past midnight.
     Timer {
@@ -206,8 +214,27 @@ Item {
             }
 
             Rectangle {
+                visible: root.showWeather && root.calendarData && root.calendarData.weatherText.length > 0
                 Layout.alignment: Qt.AlignVCenter
-                Layout.leftMargin: 4
+                implicitWidth: weatherLabel.implicitWidth + 10
+                implicitHeight: 20
+                radius: 10
+                color: root.tint(0.06)
+                border.width: 1
+                border.color: root.tint(0.10)
+
+                Text {
+                    id: weatherLabel
+                    anchors.centerIn: parent
+                    text: root.calendarData ? root.calendarData.weatherText : ""
+                    color: root.tint(0.84)
+                    font.pixelSize: 10
+                }
+            }
+
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: 2
                 implicitWidth: todayText.implicitWidth + 14
                 implicitHeight: 22
                 radius: 11
@@ -325,6 +352,18 @@ Item {
                             font.pixelSize: 11
                             font.bold: dayCell.modelData.isToday || dayCell.modelData.isSelected
                         }
+
+                        // Subtle event dot for dates with .ics calendar events
+                        Rectangle {
+                            visible: dayCell.modelData.hasEvent === true
+                            width: 4
+                            height: 4
+                            radius: 2
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 2
+                            color: dayCell.modelData.isToday ? root.accentContrastText : root.accentColor
+                        }
                     }
 
                     MouseArea {
@@ -335,6 +374,47 @@ Item {
                         onClicked: root.selectDay(dayCell.modelData.year,
                                                   dayCell.modelData.month,
                                                   dayCell.modelData.day)
+                    }
+                }
+            }
+        }
+
+        // Selected date's .ics events (if any)
+        ColumnLayout {
+            visible: root.selectedEvents.length > 0
+            Layout.fillWidth: true
+            spacing: 3
+
+            Repeater {
+                model: root.selectedEvents
+
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Rectangle {
+                        width: 4
+                        height: 12
+                        radius: 2
+                        color: root.accentColor
+                    }
+
+                    Text {
+                        visible: modelData.time !== ""
+                        text: modelData.time
+                        color: root.accentColor
+                        font.pixelSize: 9
+                        font.bold: true
+                        font.family: "monospace"
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: modelData.summary
+                        color: root.tint(0.86)
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
                     }
                 }
             }
