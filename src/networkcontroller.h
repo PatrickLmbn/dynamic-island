@@ -26,6 +26,8 @@ class NetworkController : public QObject
     Q_PROPERTY(qreal rxRate READ rxRate NOTIFY statusChanged)
     Q_PROPERTY(qreal txRate READ txRate NOTIFY statusChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(QString connectingSsid READ connectingSsid NOTIFY busyChanged)
+    Q_PROPERTY(bool disconnecting READ disconnecting NOTIFY busyChanged)
     Q_PROPERTY(QString iconName READ iconName NOTIFY statusChanged)
     Q_PROPERTY(QVariantList networks READ networks NOTIFY networksChanged)
 
@@ -42,6 +44,8 @@ public:
     qreal rxRate() const { return m_rxRate; }
     qreal txRate() const { return m_txRate; }
     bool scanning() const { return m_scanning; }
+    QString connectingSsid() const { return m_connectingSsid; }
+    bool disconnecting() const { return m_disconnecting; }
     QString iconName() const;
     QVariantList networks() const { return m_networks; }
 
@@ -56,6 +60,7 @@ Q_SIGNALS:
     void statusChanged();
     void networksChanged();
     void scanningChanged();
+    void busyChanged();
 
 private:
     void poll();
@@ -79,5 +84,7 @@ private:
     qint64 m_lastTx = 0;
     qint64 m_lastSampleAt = 0;
     bool m_scanning = false;
+    QString m_connectingSsid;
+    bool m_disconnecting = false;
     QVariantList m_networks;
 };

@@ -39,6 +39,34 @@ bool isIgnoredAudioMonitor(const QJsonObject &props)
     return false;
 }
 
+bool isIgnoredVideoHelper(const QJsonObject &props)
+{
+    const QString app = props.value(QStringLiteral("application.name")).toString().toLower();
+    const QString bin = props.value(QStringLiteral("application.process.binary")).toString().toLower();
+    const QString node = props.value(QStringLiteral("node.name")).toString().toLower();
+
+    // Ignore KDE Plasma taskbar hover thumbnails, KWin previews, portal pickers,
+    // Xwayland Video Bridge, and virtual display helpers.
+    static const QStringList kIgnored = {
+        QStringLiteral("plasmashell"),
+        QStringLiteral("kwin_wayland"),
+        QStringLiteral("kwin"),
+        QStringLiteral("xwaylandvideobridge"),
+        QStringLiteral("xdg-desktop-portal"),
+        QStringLiteral("ezdisplay"),
+        QStringLiteral("dynamic-island"),
+    };
+    for (const QString &kw : kIgnored) {
+        if (bin == kw || app == kw || bin.startsWith(kw) || app.contains(kw)) {
+            return true;
+        }
+    }
+    if (node.contains(QLatin1String("plasma")) && app.isEmpty()) {
+        return true;
+    }
+    return false;
+}
+
 bool isScreencastNode(const QJsonObject &props)
 {
     const QString app = props.value(QStringLiteral("application.name")).toString().toLower();
@@ -47,16 +75,16 @@ bool isScreencastNode(const QJsonObject &props)
     const QString media = props.value(QStringLiteral("media.name")).toString().toLower();
 
     static const QStringList kScreenKeywords = {
-        QStringLiteral("screencast"),
-        QStringLiteral("xdg-desktop-portal"),
-        QStringLiteral("kwin"),
-        QStringLiteral("spectacle"),
         QStringLiteral("obs"),
+        QStringLiteral("spectacle"),
         QStringLiteral("kooha"),
         QStringLiteral("wf-recorder"),
         QStringLiteral("gpu-screen-recorder"),
         QStringLiteral("simplescreenrecorder"),
+        QStringLiteral("vokoscreen"),
+        QStringLiteral("screencast"),
         QStringLiteral("screen-cast"),
+        QStringLiteral("screen-capture"),
     };
 
     for (const QString &kw : kScreenKeywords) {
@@ -201,6 +229,9 @@ void PrivacyMonitor::onPollFinished(int exitCode)
                 }
             }
         } else if (mediaClass == QLatin1String("Stream/Input/Video")) {
+            if (isIgnoredVideoHelper(props)) {
+                continue;
+            }
             const QString app = friendlyAppName(props);
             if (isScreencastNode(props)) {
                 if (!recApps.contains(app)) {

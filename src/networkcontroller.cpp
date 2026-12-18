@@ -297,9 +297,12 @@ void NetworkController::setWifiEnabled(bool enabled)
 
 void NetworkController::connectTo(const QString &ssid)
 {
-    if (ssid.isEmpty()) {
+    if (ssid.isEmpty() || m_connectingSsid == ssid) {
         return;
     }
+
+    m_connectingSsid = ssid;
+    Q_EMIT busyChanged();
 
     auto *process = new QProcess(this);
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
@@ -309,6 +312,10 @@ void NetworkController::connectTo(const QString &ssid)
             [this, process, ssid](int exitCode, QProcess::ExitStatus status) {
                 const QString error = QString::fromUtf8(process->readAllStandardError()).trimmed();
                 process->deleteLater();
+                if (m_connectingSsid == ssid) {
+                    m_connectingSsid.clear();
+                    Q_EMIT busyChanged();
+                }
                 if (status == QProcess::NormalExit && exitCode == 0) {
                     refresh();
                     return;
@@ -338,12 +345,22 @@ void NetworkController::connectTo(const QString &ssid)
 
 void NetworkController::disconnectNetwork()
 {
-    if (m_iface.isEmpty()) {
+    if (m_iface.isEmpty() || m_disconnecting) {
         return;
     }
-    QProcess::startDetached(QStringLiteral("nmcli"),
-                            {QStringLiteral("device"), QStringLiteral("disconnect"), m_iface});
-    QTimer::singleShot(1200, this, &NetworkController::refresh);
+    m_disconnecting = true;
+    Q_EMIT busyChanged();
+
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this,
+            [this, process](int, QProcess::ExitStatus) {
+                process->deleteLater();
+                m_disconnecting = false;
+                Q_EMIT busyChanged();
+                refresh();
+            });
+    process->start(QStringLiteral("nmcli"),
+                   {QStringLiteral("device"), QStringLiteral("disconnect"), m_iface});
 }
 
 void NetworkController::refresh()

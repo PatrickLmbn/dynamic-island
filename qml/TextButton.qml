@@ -9,12 +9,14 @@ Item {
     property color textColor: "#ffffff"
     property bool subtle: false
     property bool pulseOnClick: true
+    property bool busy: false
 
     signal clicked
 
     implicitWidth: label.implicitWidth + 14
     implicitHeight: 20
-    scale: mouse.pressed ? 0.94 : 1.0
+    opacity: busy ? 0.78 : 1.0
+    scale: (mouse.pressed && !busy) ? 0.94 : 1.0
     Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
 
     Rectangle {
@@ -46,8 +48,11 @@ Item {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: busyCursor.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+        cursorShape: (root.busy || busyCursor.busy) ? Qt.BusyCursor : Qt.PointingHandCursor
         onClicked: {
+            if (root.busy) {
+                return;
+            }
             if (root.pulseOnClick) {
                 busyCursor.pulse(750);
             }

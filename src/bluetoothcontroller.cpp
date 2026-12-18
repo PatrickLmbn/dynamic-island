@@ -296,24 +296,46 @@ void BluetoothController::setPowered(bool enabled)
 
 void BluetoothController::connectDevice(const QString &address)
 {
-    if (address.isEmpty()) {
+    if (address.isEmpty() || m_busyAddress == address) {
         return;
     }
-    QProcess::startDetached(QStringLiteral("bluetoothctl"),
-                            {QStringLiteral("connect"), address});
-    QTimer::singleShot(2000, this, &BluetoothController::refresh);
-    QTimer::singleShot(5000, this, &BluetoothController::refresh);
+    m_busyAddress = address;
+    m_busyAction = QStringLiteral("connecting");
+    Q_EMIT busyChanged();
+
+    runProcess(this, QStringLiteral("bluetoothctl"),
+               {QStringLiteral("connect"), address},
+               [this, address](int, const QString &) {
+                   if (m_busyAddress == address) {
+                       m_busyAddress.clear();
+                       m_busyAction.clear();
+                       Q_EMIT busyChanged();
+                   }
+                   refresh();
+                   QTimer::singleShot(1500, this, &BluetoothController::refresh);
+               });
 }
 
 void BluetoothController::disconnectDevice(const QString &address)
 {
-    if (address.isEmpty()) {
+    if (address.isEmpty() || m_busyAddress == address) {
         return;
     }
-    QProcess::startDetached(QStringLiteral("bluetoothctl"),
-                            {QStringLiteral("disconnect"), address});
-    QTimer::singleShot(1500, this, &BluetoothController::refresh);
-    QTimer::singleShot(4000, this, &BluetoothController::refresh);
+    m_busyAddress = address;
+    m_busyAction = QStringLiteral("disconnecting");
+    Q_EMIT busyChanged();
+
+    runProcess(this, QStringLiteral("bluetoothctl"),
+               {QStringLiteral("disconnect"), address},
+               [this, address](int, const QString &) {
+                   if (m_busyAddress == address) {
+                       m_busyAddress.clear();
+                       m_busyAction.clear();
+                       Q_EMIT busyChanged();
+                   }
+                   refresh();
+                   QTimer::singleShot(1200, this, &BluetoothController::refresh);
+               });
 }
 
 void BluetoothController::refresh()

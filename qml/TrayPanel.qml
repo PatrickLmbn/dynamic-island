@@ -776,7 +776,10 @@ Item {
                         }
 
                         TextButton {
-                            text: qsTr("Disconnect")
+                            readonly property bool isDisconnecting: root.bluetooth.busyAddress === btConnectedRow.modelData.address
+                                                                    && root.bluetooth.busyAction === "disconnecting"
+                            busy: isDisconnecting
+                            text: isDisconnecting ? qsTr("Disconnecting…") : qsTr("Disconnect")
                             accentColor: root.accentColor
                             textColor: root.textColor
                             onClicked: root.bluetooth.disconnectDevice(btConnectedRow.modelData.address)
@@ -855,7 +858,10 @@ Item {
                         }
 
                         TextButton {
-                            text: qsTr("Connect")
+                            readonly property bool isConnecting: root.bluetooth.busyAddress === btAvailableRow.modelData.address
+                                                                 && root.bluetooth.busyAction === "connecting"
+                            busy: isConnecting
+                            text: isConnecting ? qsTr("Connecting…") : qsTr("Connect")
                             accentColor: root.accentColor
                             textColor: root.textColor
                             onClicked: root.bluetooth.connectDevice(btAvailableRow.modelData.address)
@@ -1032,7 +1038,8 @@ Item {
                     }
 
                     TextButton {
-                        text: qsTr("Disconnect")
+                        busy: root.network.disconnecting
+                        text: root.network.disconnecting ? qsTr("Disconnecting…") : qsTr("Disconnect")
                         accentColor: root.accentColor
                         textColor: root.textColor
                         onClicked: root.network.disconnectNetwork()
@@ -1124,7 +1131,9 @@ Item {
                         }
 
                         TextButton {
-                            text: qsTr("Connect")
+                            readonly property bool isConnecting: root.network.connectingSsid === networkRow.modelData.ssid
+                            busy: isConnecting
+                            text: isConnecting ? qsTr("Connecting…") : qsTr("Connect")
                             accentColor: root.accentColor
                             textColor: root.textColor
                             onClicked: root.network.connectTo(networkRow.modelData.ssid)

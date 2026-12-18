@@ -19,6 +19,8 @@ class BluetoothController : public QObject
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
     Q_PROPERTY(QString iconName READ iconName NOTIFY statusChanged)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
+    Q_PROPERTY(QString busyAddress READ busyAddress NOTIFY busyChanged)
+    Q_PROPERTY(QString busyAction READ busyAction NOTIFY busyChanged)
 
 public:
     explicit BluetoothController(QObject *parent = nullptr);
@@ -28,6 +30,8 @@ public:
     QString statusText() const;
     QString iconName() const;
     QVariantList devices() const { return m_devices; }
+    QString busyAddress() const { return m_busyAddress; }
+    QString busyAction() const { return m_busyAction; }
 
     Q_INVOKABLE void setPowered(bool powered);
     Q_INVOKABLE void connectDevice(const QString &address);
@@ -38,6 +42,7 @@ public:
 Q_SIGNALS:
     void statusChanged();
     void devicesChanged();
+    void busyChanged();
 
 private:
     void poll();
@@ -50,4 +55,6 @@ private:
     bool m_powered = false;
     QVariantList m_devices;
     QString m_connectedName;
+    QString m_busyAddress;
+    QString m_busyAction;
 };
